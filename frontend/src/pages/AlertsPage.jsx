@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StatusBadge } from '../components/StatusBadge';
 
-export function AlertsPage({ data, onAlertAction }) {
+export function AlertsPage({ data, onAlertAction, onCreateTestAlert }) {
   const [severityFilter, setSeverityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -22,6 +22,16 @@ export function AlertsPage({ data, onAlertAction }) {
         </div>
 
         <div className="filter-row">
+          {!data.clusterConnected && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => onCreateTestAlert('upf')}
+            >
+              Create Test Fault Alert (UPF)
+            </button>
+          )}
+
           <select
             aria-label="Filter by severity"
             className="select-input"

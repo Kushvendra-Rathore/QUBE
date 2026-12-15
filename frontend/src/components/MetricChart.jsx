@@ -11,6 +11,24 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
   const plotW = width - padX * 2;
   const plotH = height - padY * 2;
 
+  if (!data || data.length === 0) {
+    return (
+      <div className="chart-box">
+        <div className="section-header" style={{ marginBottom: 8 }}>
+          <div>
+            <h3 className="section-title">{title}</h3>
+            {subtitle && <p className="section-subtitle">{subtitle}</p>}
+          </div>
+          <span className="badge badge-neutral">No Samples</span>
+        </div>
+        <div style={{ padding: '36px 12px', textAlign: 'center', color: '#9fb0c9', fontSize: 13 }}>
+          No Prometheus time-series samples available yet. Start Prometheus in Minikube and
+          port-forward <span className="mono">:9090</span> to populate live metrics.
+        </div>
+      </div>
+    );
+  }
+
   const allValues = series.flatMap((s) => data.map((point) => Number(point[s.key] || 0)));
   const maxVal = Math.max(...allValues, 1);
 
@@ -30,7 +48,9 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
           <h3 className="section-title">{title}</h3>
           {subtitle && <p className="section-subtitle">{subtitle}</p>}
         </div>
-        <span className="badge badge-neutral">Peak: {maxVal.toFixed(1)} {unit}</span>
+        <span className="badge badge-neutral">
+          Peak: {maxVal.toFixed(1)} {unit}
+        </span>
       </div>
 
       <svg

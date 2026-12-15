@@ -6,6 +6,12 @@ export function MonitoringPage({ data }) {
   const { monitoring, networkFunctions } = data;
   const seriesData = monitoring?.timeSeries || [];
 
+  const telemetryStatus = data.prometheusConnected
+    ? 'Connected'
+    : data.backendConnected
+      ? 'Unavailable'
+      : 'Simulated';
+
   return (
     <>
       <section className="kpi-grid">
@@ -14,12 +20,14 @@ export function MonitoringPage({ data }) {
             <span>Telemetry Backend</span>
           </div>
           <div>
-            <StatusBadge status={data.prometheusConnected ? 'Connected' : 'Simulated'} />
+            <StatusBadge status={telemetryStatus} />
           </div>
           <div className="kpi-meta">
             {data.prometheusConnected
               ? 'Live Prometheus PromQL active'
-              : 'Waiting for Phase 5 Prometheus + kube-state-metrics'}
+              : data.backendConnected
+                ? 'Prometheus offline — waiting for Minikube monitoring stack'
+                : 'Preview mode — Phase 5 Prometheus not connected'}
           </div>
         </div>
 
@@ -64,9 +72,7 @@ export function MonitoringPage({ data }) {
           subtitle="Cluster-level 5G Core CPU (%) and total memory (MiB)"
           data={seriesData}
           unit="%"
-          series={[
-            { key: 'cpuAvg', label: 'Average CPU (%)', color: '#3b82f6' },
-          ]}
+          series={[{ key: 'cpuAvg', label: 'Average CPU (%)', color: '#3b82f6' }]}
         />
 
         <TimeSeriesChart

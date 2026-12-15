@@ -19,6 +19,8 @@ export function App() {
     refresh,
     restartNetworkFunction,
     simulatePreviewFailure,
+    createTestAlert,
+    loadNfLogs,
     handleAlertAction,
   } = usePlatformData();
 
@@ -45,12 +47,24 @@ export function App() {
         />
         <Route
           path="/network-functions"
-          element={<NetworkFunctionsPage data={data} onRestartNf={restartNetworkFunction} />}
+          element={
+            <NetworkFunctionsPage
+              data={data}
+              onRestartNf={restartNetworkFunction}
+              onLoadLogs={loadNfLogs}
+            />
+          }
         />
         <Route path="/monitoring" element={<MonitoringPage data={data} />} />
         <Route
           path="/alerts"
-          element={<AlertsPage data={data} onAlertAction={handleAlertAction} />}
+          element={
+            <AlertsPage
+              data={data}
+              onAlertAction={handleAlertAction}
+              onCreateTestAlert={createTestAlert}
+            />
+          }
         />
         <Route
           path="/recovery"

@@ -1,6 +1,7 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { vi } from 'vitest';
 import App from './App';
 
 function renderAt(route = '/') {
@@ -11,8 +12,8 @@ function renderAt(route = '/') {
   );
 }
 
-describe('QUBE 5G Dashboard (Phase 2)', () => {
-  it('renders the Overview page with explicit simulated preview banner', async () => {
+describe('QUBE 5G Dashboard', () => {
+  it('renders the Overview page with explicit simulated preview banner when backend is offline', async () => {
     renderAt('/');
 
     await waitFor(() => {
@@ -72,5 +73,106 @@ describe('QUBE 5G Dashboard (Phase 2)', () => {
     await waitFor(() => {
       expect(screen.getByText(/marked acknowledged/i)).toBeInTheDocument();
     });
+  });
+
+  it('displays backend-connected cluster-offline banner and per-NF evaluation from /api/*', async () => {
+    const apiMap = {
+      '/api/health': {
+        backendConnected: true,
+        clusterConnected: false,
+        clusterReason: 'Kubeconfig not configured',
+        prometheusConnected: false,
+        isSimulated: true,
+        dataSource: 'backend-sqlite-cluster-offline',
+      },
+      '/api/dashboard': {
+        dataSource: 'backend-sqlite-cluster-offline',
+        isSimulated: true,
+        overview: {
+          networkStatus: 'Unavailable',
+          coreHealthScore: 0,
+          activeNetworkFunctions: 0,
+          totalNetworkFunctions: 6,
+          readyPods: 0,
+          totalPods: 0,
+          registeredUes: 0,
+          activePduSessions: 0,
+          gnbConnected: false,
+          activeAlertsCount: 0,
+          mttrSeconds: 2,
+          availabilityPercent: 0,
+          recoverySuccessRate: 100,
+        },
+      },
+      '/api/network-functions': {
+        networkFunctions: [
+          {
+            id: 'upf',
+            name: 'UPF',
+            fullName: 'User Plane Function',
+            namespace: '5g-core',
+            deployment: 'open5gs-upf',
+            podName: 'Not deployed / cluster offline',
+            desiredReplicas: 0,
+            readyReplicas: 0,
+            status: 'Unavailable',
+            restarts: 0,
+            cpuPercent: 0,
+            memoryMiB: 0,
+            restartable: true,
+            cooldownRemainingSec: 0,
+          },
+        ],
+        supportingWorkloads: [],
+        ranStatus: { gnb: null, ues: [] },
+      },
+      '/api/monitoring': {
+        prometheusConnected: false,
+        trafficSupported: false,
+        trafficInterface: 'Unavailable (Prometheus offline)',
+        timeSeries: [],
+      },
+      '/api/alerts': { alerts: [] },
+      '/api/recovery/history': {
+        history: [],
+        evaluation: {
+          totalRecoveries: 1,
+          succeededRecoveries: 1,
+          mttrSeconds: 2,
+          recoverySuccessRate: 100,
+          availabilityPercent: 0,
+          byNetworkFunction: {
+            UPF: { total: 1, succeeded: 1, failed: 0, avgDurationSec: 2 },
+          },
+        },
+      },
+    };
+
+    globalThis.fetch = vi.fn().mockImplementation((url) => {
+      const payload = apiMap[url];
+      if (!payload) {
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          text: async () => JSON.stringify({ error: 'Not found' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify(payload),
+      });
+    });
+
+    renderAt('/recovery');
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Backend & SQLite Connected \(Kubernetes Cluster Offline\)/i),
+      ).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/Per-NF Recovery Performance Evaluation/i)).toBeInTheDocument();
+    expect(screen.getByText(/^UPF$/i)).toBeInTheDocument();
   });
 });

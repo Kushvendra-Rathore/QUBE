@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { FileText, RotateCcw } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 
-export function NetworkFunctionsPage({ data, onRestartNf }) {
+export function NetworkFunctionsPage({ data, onRestartNf, onLoadLogs }) {
   const [filter, setFilter] = useState('all');
+  const [logPanel, setLogPanel] = useState(null);
   const { networkFunctions, supportingWorkloads, ranStatus } = data;
 
   const filteredNfs = networkFunctions.filter((nf) => {
@@ -11,6 +12,18 @@ export function NetworkFunctionsPage({ data, onRestartNf }) {
     if (filter === 'key') return ['amf', 'smf', 'upf'].includes(nf.id);
     return true;
   });
+
+  const handleViewLogs = async (nf) => {
+    setLogPanel({ nfName: nf.name, loading: true, podName: nf.podName, logs: [], message: null });
+    const result = await onLoadLogs(nf.id);
+    setLogPanel({
+      nfName: nf.name,
+      loading: false,
+      podName: result.podName || nf.podName,
+      logs: result.logs || [],
+      message: result.message || null,
+    });
+  };
 
   return (
     <>
@@ -50,7 +63,7 @@ export function NetworkFunctionsPage({ data, onRestartNf }) {
                 <th>Status</th>
                 <th>Restarts</th>
                 <th>CPU / Memory</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -77,15 +90,27 @@ export function NetworkFunctionsPage({ data, onRestartNf }) {
                     {nf.cpuPercent}% / {nf.memoryMiB} MiB
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => onRestartNf(nf.id, `Operator restart from Network Functions page`)}
-                      disabled={!nf.restartable}
-                    >
-                      <RotateCcw size={13} />
-                      Restart
-                    </button>
+                    <div className="filter-row">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() =>
+                          onRestartNf(nf.id, `Operator restart from Network Functions page`)
+                        }
+                        disabled={!nf.restartable}
+                      >
+                        <RotateCcw size={13} />
+                        {nf.cooldownRemainingSec > 0 ? `Cooldown (${nf.cooldownRemainingSec}s)` : 'Restart'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => handleViewLogs(nf)}
+                      >
+                        <FileText size={13} />
+                        Logs
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -93,6 +118,40 @@ export function NetworkFunctionsPage({ data, onRestartNf }) {
           </table>
         </div>
       </section>
+
+      {logPanel && (
+        <section className="card" aria-label="Pod logs viewer">
+          <div className="section-header">
+            <div>
+              <h2 className="section-title">
+                Pod Logs: {logPanel.nfName} (<span className="mono">{logPanel.podName}</span>)
+              </h2>
+            </div>
+            <button type="button" className="btn" onClick={() => setLogPanel(null)}>
+              Close Logs
+            </button>
+          </div>
+          {logPanel.loading ? (
+            <p className="section-subtitle">Fetching pod logs from backend...</p>
+          ) : logPanel.message ? (
+            <p className="section-subtitle">{logPanel.message}</p>
+          ) : (
+            <pre
+              className="mono"
+              style={{
+                background: '#0b111b',
+                padding: 12,
+                borderRadius: 8,
+                overflowX: 'auto',
+                maxHeight: 240,
+                margin: 0,
+              }}
+            >
+              {logPanel.logs.join('\n')}
+            </pre>
+          )}
+        </section>
+      )}
 
       <section className="grid-2">
         <div className="card">
@@ -115,7 +174,7 @@ export function NetworkFunctionsPage({ data, onRestartNf }) {
               </thead>
               <tbody>
                 {supportingWorkloads.map((w) => (
-                  <tr key={w.podName}>
+                  <tr key={w.id || w.podName}>
                     <td>{w.name}</td>
                     <td className="mono">{w.podName}</td>
                     <td className="mono">
@@ -150,20 +209,28 @@ export function NetworkFunctionsPage({ data, onRestartNf }) {
                 </tr>
               </thead>
               <tbody>
-                {(ranStatus?.ues || []).map((ue) => (
-                  <tr key={ue.imsi}>
-                    <td className="mono">{ue.imsi}</td>
-                    <td>
-                      <StatusBadge status={ue.state} />
-                    </td>
-                    <td>
-                      <StatusBadge status={ue.pduSessionState} /> ({ue.dnn})
-                    </td>
-                    <td className="mono">
-                      {ue.tunInterface} ({ue.ueIp})
+                {!(ranStatus?.ues || []).length ? (
+                  <tr>
+                    <td colSpan="4" style={{ textAlign: 'center', color: '#9fb0c9' }}>
+                      No active UE registration detected.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  ranStatus.ues.map((ue) => (
+                    <tr key={ue.imsi}>
+                      <td className="mono">{ue.imsi}</td>
+                      <td>
+                        <StatusBadge status={ue.state} />
+                      </td>
+                      <td>
+                        <StatusBadge status={ue.pduSessionState} /> ({ue.dnn})
+                      </td>
+                      <td className="mono">
+                        {ue.tunInterface} ({ue.ueIp})
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createSimulatedSnapshot } from '../data/mockTelemetry';
 import {
+  createBackendAlert,
+  fetchNetworkFunctionLogs,
   fetchPlatformSnapshot,
   triggerControlledRestart,
   updateAlertStatus,
@@ -86,7 +88,6 @@ export function usePlatformData() {
         }
       }
 
-      // Phase 2 preview-only local state update (clearly labeled as simulated)
       setData((prev) => {
         const target = prev.networkFunctions.find((nf) => nf.id === nfId);
         if (!target) return prev;
@@ -185,6 +186,64 @@ export function usePlatformData() {
     [data.backendConnected],
   );
 
+  const createTestAlert = useCallback(
+    async (nfId = 'upf') => {
+      const targetName = `${nfId.toUpperCase()} (open5gs-${nfId})`;
+      const payload = {
+        severity: 'critical',
+        source: 'operator-fault-test',
+        target: targetName,
+        rule: 'PodCrashLoopBackOff',
+        message: `Test fault alert generated for ${targetName} to verify SQLite alert and recovery workflow.`,
+      };
+
+      if (data.backendConnected) {
+        try {
+          const res = await createBackendAlert(payload);
+          setFeedback(`Recorded alert ${res.alert?.id || ''} in SQLite backend.`);
+          await refresh();
+          return;
+        } catch (error) {
+          setFeedback(`Failed to create alert: ${error.message}`);
+          return;
+        }
+      }
+
+      simulatePreviewFailure(nfId);
+    },
+    [data.backendConnected, refresh, simulatePreviewFailure],
+  );
+
+  const loadNfLogs = useCallback(
+    async (nfId) => {
+      if (!data.backendConnected) {
+        return {
+          ok: false,
+          podName: null,
+          logs: [],
+          message: 'Backend API is offline; Kubernetes pod logs are unavailable in preview mode.',
+        };
+      }
+      try {
+        const res = await fetchNetworkFunctionLogs(nfId);
+        return {
+          ok: true,
+          podName: res.podName,
+          logs: res.logs || [],
+          message: res.logs?.length ? null : 'Pod returned no recent log lines.',
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          podName: null,
+          logs: [],
+          message: error.message,
+        };
+      }
+    },
+    [data.backendConnected],
+  );
+
   const handleAlertAction = useCallback(
     async (alertId, action) => {
       if (data.backendConnected) {
@@ -221,6 +280,8 @@ export function usePlatformData() {
     refresh,
     restartNetworkFunction,
     simulatePreviewFailure,
+    createTestAlert,
+    loadNfLogs,
     handleAlertAction,
   };
 }

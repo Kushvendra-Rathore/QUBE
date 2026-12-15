@@ -5,7 +5,8 @@ import { StatusBadge } from '../components/StatusBadge';
 export function RecoveryHistoryPage({ data, onRestartNf }) {
   const [selectedNf, setSelectedNf] = useState('upf');
   const [reason, setReason] = useState('Controlled fault recovery check');
-  const { overview, networkFunctions, recoveryHistory } = data;
+  const { overview, networkFunctions, recoveryHistory, evaluation } = data;
+  const nfBreakdown = Object.entries(evaluation?.byNetworkFunction || {});
 
   const handleManualRecovery = (e) => {
     e.preventDefault();
@@ -81,13 +82,52 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
         </form>
       </section>
 
+      {nfBreakdown.length > 0 && (
+        <section className="card">
+          <div className="section-header">
+            <div>
+              <h2 className="section-title">Per-NF Recovery Performance Evaluation</h2>
+              <p className="section-subtitle">
+                Aggregated from SQLite <span className="mono">recovery_events</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Network Function</th>
+                  <th>Total</th>
+                  <th>Succeeded</th>
+                  <th>Failed</th>
+                  <th>Avg MTTR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {nfBreakdown.map(([nfName, stats]) => (
+                  <tr key={nfName}>
+                    <td>
+                      <strong>{nfName}</strong>
+                    </td>
+                    <td className="mono">{stats.total}</td>
+                    <td className="mono">{stats.succeeded}</td>
+                    <td className="mono">{stats.failed}</td>
+                    <td className="mono">{stats.avgDurationSec}s</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <section className="card">
         <div className="section-header">
           <div>
             <h2 className="section-title">Recovery History Log</h2>
             <p className="section-subtitle">
-              Stored in SQLite (<span className="mono">recovery_events</span>) once Phase 3 backend
-              is connected
+              Stored in SQLite (<span className="mono">recovery_events</span>)
             </p>
           </div>
         </div>
@@ -107,27 +147,35 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
               </tr>
             </thead>
             <tbody>
-              {recoveryHistory.map((item) => (
-                <tr key={item.id}>
-                  <td className="mono">{item.id}</td>
-                  <td>
-                    <strong>{item.targetNf}</strong>
-                    <div className="mono" style={{ color: '#70829d' }}>
-                      {item.deployment}
-                    </div>
+              {recoveryHistory.length === 0 ? (
+                <tr>
+                  <td colSpan="8" style={{ textAlign: 'center', color: '#9fb0c9' }}>
+                    No recovery events recorded yet.
                   </td>
-                  <td>{item.trigger}</td>
-                  <td className="mono">{item.action}</td>
-                  <td className="mono">{item.durationSeconds}s</td>
-                  <td>
-                    <StatusBadge status={item.outcome} />
-                  </td>
-                  <td>
-                    <span className="badge badge-neutral">{item.mode}</span>
-                  </td>
-                  <td className="mono">{new Date(item.startedAt).toLocaleTimeString()}</td>
                 </tr>
-              ))}
+              ) : (
+                recoveryHistory.map((item) => (
+                  <tr key={item.id}>
+                    <td className="mono">{item.id}</td>
+                    <td>
+                      <strong>{item.targetNf}</strong>
+                      <div className="mono" style={{ color: '#70829d' }}>
+                        {item.deployment}
+                      </div>
+                    </td>
+                    <td>{item.trigger}</td>
+                    <td className="mono">{item.action}</td>
+                    <td className="mono">{item.durationSeconds}s</td>
+                    <td>
+                      <StatusBadge status={item.outcome} />
+                    </td>
+                    <td>
+                      <span className="badge badge-neutral">{item.mode}</span>
+                    </td>
+                    <td className="mono">{new Date(item.startedAt).toLocaleTimeString()}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

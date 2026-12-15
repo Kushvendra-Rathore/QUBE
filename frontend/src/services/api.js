@@ -2,7 +2,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 async function requestJson(path, options = {}) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2500);
+  const timeout = setTimeout(() => controller.abort(), 3000);
 
   try {
     const response = await fetch(`${API_BASE}${path}`, {
@@ -14,12 +14,19 @@ async function requestJson(path, options = {}) {
       signal: controller.signal,
     });
 
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      throw new Error(errorText || `HTTP ${response.status}`);
+    const text = await response.text().catch(() => '');
+    let payload = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      payload = null;
     }
 
-    return await response.json();
+    if (!response.ok) {
+      throw new Error(payload?.error || text || `HTTP ${response.status}`);
+    }
+
+    return payload;
   } finally {
     clearTimeout(timeout);
   }
@@ -27,7 +34,7 @@ async function requestJson(path, options = {}) {
 
 /**
  * Fetches full dashboard state from the Express backend when available.
- * Returns { ok: false } cleanly when backend is not running yet (Phase 2).
+ * Returns { ok: false } cleanly when backend is offline.
  */
 export async function fetchPlatformSnapshot() {
   try {
@@ -48,6 +55,7 @@ export async function fetchPlatformSnapshot() {
         isSimulated: Boolean(health.isSimulated ?? dashboard.isSimulated ?? false),
         backendConnected: true,
         clusterConnected: Boolean(health.clusterConnected),
+        clusterReason: health.clusterReason || null,
         prometheusConnected: Boolean(health.prometheusConnected),
         lastUpdated: new Date().toISOString(),
         overview: dashboard.overview,
@@ -57,6 +65,7 @@ export async function fetchPlatformSnapshot() {
         monitoring,
         alerts: alerts.alerts || [],
         recoveryHistory: recovery.history || [],
+        evaluation: recovery.evaluation || null,
       },
     };
   } catch (error) {
@@ -75,4 +84,15 @@ export async function updateAlertStatus(alertId, action) {
   return requestJson(`/alerts/${encodeURIComponent(alertId)}/${encodeURIComponent(action)}`, {
     method: 'POST',
   });
+}
+
+export async function createBackendAlert(alertPayload) {
+  return requestJson('/alerts', {
+    method: 'POST',
+    body: JSON.stringify(alertPayload),
+  });
+}
+
+export async function fetchNetworkFunctionLogs(nfId, tail = 80) {
+  return requestJson(`/network-functions/${encodeURIComponent(nfId)}/logs?tail=${tail}`);
 }

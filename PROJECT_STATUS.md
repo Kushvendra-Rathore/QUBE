@@ -2,7 +2,7 @@
 
 **Project:** Cloud-Native 5G Core Deployment, Monitoring and Fault Recovery Platform  
 **Last Updated:** 2026-12-15  
-**Current Phase:** Phase 5 Configs & Backend Monitoring/Recovery Complete (Live Prometheus/Grafana Execution Pending Host WSL2/Minikube)
+**Current Phase:** Phase 6 Application Integration, Evaluation Runner & Documentation Complete (Live Minikube/5G Core Execution Pending Host WSL2/Virtualization)
 
 ---
 
@@ -15,7 +15,7 @@
 | **Phase 3** | Node.js + Express backend & SQLite | Completed | Built monolithic Express REST API (`backend/`), SQLite schema (`deployment_history`, `alerts`, `recovery_events`, `evaluation_snapshots`), K8s/Prometheus/RAN adapters, cooldown-protected recovery, and `node --test` suite (`4/4` passing). |
 | **Phase 4** | Docker, Minikube, Open5GS & UERANSIM | Manifests Ready (Live Run Pending) | Dockerfiles, Open5GS configs (`nrf`, `udr`, `udm`, `ausf`, `pcf`, `amf`, `smf`, `upf` + `init-subscriber.js`), UERANSIM configs, K8s manifests (`5g-core` namespace, RBAC, UPF/UE `/dev/net/tun` + `NET_ADMIN`), and deployment/verification scripts statically validated (`16` YAML files, `27` K8s objects). Live cluster deployment & UE registration await BIOS `VT-x`/`AMD-V`, WSL2, Docker, and Minikube setup. |
 | **Phase 5** | Prometheus, Grafana, failure detection & recovery | Configs & Backend Ready (Live Run Pending) | Created Prometheus scrape configs (`open5gs-metrics` on `:9091`, `kube-state-metrics`, `cAdvisor`), alert rules, Grafana datasource/dashboard JSON (`qube-5g-core-overview.json`), K8s `05-monitoring.yaml`, deploy/fault-test scripts, and backend Prometheus alert sync + background reconciler (`node --test` `5/5` passing). Live cluster execution awaits Phase 4 Minikube setup. |
-| **Phase 6** | Final integration, evaluation & docs | Pending | Full end-to-end verification, fault injection evaluation, final documentation. |
+| **Phase 6** | Final integration, evaluation & docs | Completed (Dry-Run Verified; Live K8s Run Pending) | Wired Pod Logs (`/api/network-functions/:nfId/logs`), Test Fault Alert, and Per-NF Evaluation Breakdown into React UI (`5/5` Vitest, `vite build` passing); added `scripts/run-evaluation.mjs` (`docs/evaluation-report.md` generated in `backend-sqlite-cluster-offline` dry-run mode); completed `README.md` and `docs/phase-6-integration-and-evaluation.md`. |
 
 ---
 
