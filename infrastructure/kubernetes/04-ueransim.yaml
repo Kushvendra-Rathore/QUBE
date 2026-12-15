@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ueransim-gnb
+  namespace: 5g-core
+  labels:
+    app: ueransim-gnb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ueransim-gnb
+  template:
+    metadata:
+      labels:
+        app: ueransim-gnb
+    spec:
+      containers:
+        - name: gnb
+          image: qube-ueransim:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              POD_IP=$(hostname -i | awk '{print $1}')
+              sed "s/0\.0\.0\.0/${POD_IP}/g" /etc/ueransim/gnb.yaml > /tmp/gnb.yaml
+              exec nr-gnb -c /tmp/gnb.yaml
+          ports:
+            - containerPort: 4997
+              protocol: UDP
+              name: rls
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+          volumeMounts:
+            - name: ueransim-configs
+              mountPath: /etc/ueransim
+      volumes:
+        - name: ueransim-configs
+          configMap:
+            name: ueransim-configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ueransim-gnb
+  namespace: 5g-core
+spec:
+  selector:
+    app: ueransim-gnb
+  ports:
+    - name: rls
+      port: 4997
+      targetPort: 4997
+      protocol: UDP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ueransim-ue
+  namespace: 5g-core
+  labels:
+    app: ueransim-ue
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ueransim-ue
+  template:
+    metadata:
+      labels:
+        app: ueransim-ue
+    spec:
+      containers:
+        - name: ue
+          image: qube-ueransim:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN"]
+          command:
+            - sh
+            - -c
+            - |
+              sleep 6
+              exec nr-ue -c /etc/ueransim/ue.yaml
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+          volumeMounts:
+            - name: ueransim-configs
+              mountPath: /etc/ueransim
+            - name: dev-net-tun
+              mountPath: /dev/net/tun
+      volumes:
+        - name: ueransim-configs
+          configMap:
+            name: ueransim-configs
+        - name: dev-net-tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice

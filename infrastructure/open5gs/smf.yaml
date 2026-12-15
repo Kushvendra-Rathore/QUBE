@@ -1,0 +1,40 @@
+logger:
+  level: info
+
+global:
+  max:
+    ue: 1024
+
+smf:
+  sbi:
+    server:
+      - address: 0.0.0.0
+        port: 7777
+        advertise: open5gs-smf
+    client:
+      nrf:
+        - uri: http://open5gs-nrf:7777
+  pfcp:
+    server:
+      - address: 0.0.0.0
+        advertise: open5gs-smf
+    client:
+      upf:
+        - address: open5gs-upf
+  gtpc:
+    server:
+      - address: 0.0.0.0
+  gtpu:
+    server:
+      - address: 0.0.0.0
+  metrics:
+    server:
+      - address: 0.0.0.0
+        port: 9091
+  session:
+    - subnet: 10.45.0.1/16
+      dnn: internet
+  dns:
+    - 8.8.8.8
+    - 8.8.4.4
+  mtu: 1400

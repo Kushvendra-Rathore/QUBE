@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Phase 4: Start Minikube inside Ubuntu WSL2, verify TUN/SCTP kernel support,
+# and build local Open5GS + UERANSIM container images into Minikube's Docker daemon.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+echo "[1/5] Checking prerequisite CLIs (docker, kubectl, minikube)..."
+for cmd in docker kubectl minikube; do
+  if ! command -v "${cmd}" >/dev/null 2>&1; then
+    echo "ERROR: '${cmd}' is not installed. Follow docs/phase-0-environment-setup.md first."
+    exit 1
+  fi
+done
+
+echo "[2/5] Starting Minikube (docker driver, 6 CPUs, 8192 MiB RAM)..."
+minikube status >/dev/null 2>&1 || \
+  minikube start --driver=docker --cpus=6 --memory=8192 --disk-size=30g
+
+echo "[3/5] Verifying Kubernetes node readiness..."
+kubectl get nodes
+
+echo "[4/5] Verifying /dev/net/tun and Linux SCTP inside Minikube node..."
+minikube ssh -- "ls -l /dev/net/tun"
+if ! minikube ssh -- "sudo modprobe sctp 2>/dev/null || true; test -e /proc/net/sctp/eps"; then
+  echo "WARNING: SCTP (/proc/net/sctp/eps) is not active in the current Minikube kernel."
+  echo "See docs/phase-4-infrastructure-guide.md for WSL2 custom kernel or VM driver options."
+  exit 1
+fi
+
+echo "[5/5] Building qube-open5gs:latest and qube-ueransim:latest inside Minikube..."
+eval "$(minikube docker-env)"
+docker build -t qube-open5gs:latest -f "${REPO_ROOT}/infrastructure/docker/open5gs.Dockerfile" "${REPO_ROOT}"
+docker build -t qube-ueransim:latest -f "${REPO_ROOT}/infrastructure/docker/ueransim.Dockerfile" "${REPO_ROOT}"
+
+echo "Minikube + Open5GS/UERANSIM image setup complete."

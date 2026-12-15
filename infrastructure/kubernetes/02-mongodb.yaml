@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open5gs-mongodb
+  namespace: 5g-core
+  labels:
+    app: open5gs-mongodb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: open5gs-mongodb
+  template:
+    metadata:
+      labels:
+        app: open5gs-mongodb
+    spec:
+      containers:
+        - name: mongodb
+          image: mongo:6.0
+          ports:
+            - containerPort: 27017
+              name: mongodb
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: open5gs-mongodb
+  namespace: 5g-core
+  labels:
+    app: open5gs-mongodb
+spec:
+  selector:
+    app: open5gs-mongodb
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: open5gs-subscriber-seed
+  namespace: 5g-core
+spec:
+  backoffLimit: 4
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: seed
+          image: mongo:6.0
+          command:
+            - sh
+            - -c
+            - |
+              until mongosh --host open5gs-mongodb --quiet --eval "db.adminCommand('ping')" >/dev/null 2>&1; do
+                echo "Waiting for open5gs-mongodb..."
+                sleep 2
+              done
+              mongosh --host open5gs-mongodb /seed/init-subscriber.js
+          volumeMounts:
+            - name: seed-script
+              mountPath: /seed
+      volumes:
+        - name: seed-script
+          configMap:
+            name: open5gs-subscriber-seed
