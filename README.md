@@ -109,3 +109,10 @@ node scripts/run-evaluation.mjs
 ├── PROJECT_STATUS.md
 └── README.md
 ```
+
+---
+
+## Contributors
+
+- **Kushvendra Rathore** ([@Kushvendra-Rathore](https://github.com/Kushvendra-Rathore))
+- **Sohan Patil** (`sohanpatil3805@gmail.com`)
