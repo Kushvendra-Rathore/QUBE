@@ -1,8 +1,8 @@
 # Project Status
 
 **Project:** Cloud-Native 5G Core Deployment, Monitoring and Fault Recovery Platform  
-**Last Updated:** 2026-12-15  
-**Current Phase:** Phase 6 Application Integration, Evaluation Runner & Documentation Complete (Live Minikube/5G Core Execution Pending Host WSL2/Virtualization)
+**Last Updated:** 2026-12-16  
+**Current Phase:** Simulated 5G Lab Mode Verified (Live Minikube/5G Core Execution Pending Host WSL2/Virtualization)
 
 ---
 
@@ -39,3 +39,24 @@
 - No hardcoded fake monitoring values presented as live measurements; simulated vs live infrastructure data explicitly distinguished.
 - No Kubernetes credentials exposed in frontend code.
 - Controlled, whitelisted recovery operations only.
+
+---
+
+## Simulated 5G Lab Mode Verification (2026-12-16)
+
+- **Backend Startup & Health:** Express server listening on `http://localhost:5000` (`dataSource: "backend-simulated-lab"`, `isSimulated: true`, `clusterConnected: false`, `prometheusConnected: false`).
+- **SQLite Persistence Across Restart:** Verified directly in `backend/data/platform.db` (`database.engine: "sqlite"`, `isolatedFromOpen5gsMongo: true`) and re-verified over HTTP after stopping and restarting the Express process (`9` alerts, `9` recovery events).
+- **APIs Verified (HTTP `200`/`201`):**
+  - 5G Core & RAN status: `/api/health`, `/api/dashboard`, `/api/network-functions`, `/api/monitoring`
+  - Alerts: `/api/alerts` (`GET`, `POST`)
+  - Recovery & MTTR evaluation: `/api/recovery/history`, `/api/recovery/evaluation`, `POST /api/recovery/restart/upf`
+- **Fault & Recovery Run:**
+  - Created simulated fault alert `ALT-499E4D` (`critical`, `UPF (open5gs-upf)`, `PodCrashLoopBackOff`) → dashboard transitioned to `Degraded` (`5/6` NFs, `1` active alert).
+  - Executed simulated recovery `REC-7CADA6` (`mode: "simulated-lab"`, `outcome: "Succeeded"`, `1s`) → `UPF` returned to `Running` (`6/6` NFs, `Healthy`), `ALT-499E4D` marked `resolved`, evaluation reported `totalRecoveries: 9`, `mttrSeconds: 1`, `recoverySuccessRate: 100%`.
+- **Automated Test Suites:**
+  - `npm --prefix backend test`: `6` passed, `0` failed.
+  - `npm --prefix frontend test`: `5` passed, `0` failed.
+  - `npm --prefix frontend run build`: passed (`15.18s`).
+- **Remaining Limitations (Not Deployed / Not Verified Live):**
+  - No live Minikube/Kubernetes cluster (`VirtualizationFirmwareEnabled = False`, WSL2, Docker, `kubectl`, and Minikube not installed on host).
+  - No live Open5GS pods, no real `nr-gnb`/`nr-ue` registration or `uesimtun0` PDU session, no live Prometheus/Grafana scraping, and no real Kubernetes rollout recovery has occurred.
