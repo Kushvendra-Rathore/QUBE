@@ -400,4 +400,53 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
       db.close();
     }
   });
+
+  it('supports explicit SIMULATION_MODE while keeping clusterConnected=false and isSimulated=true', async () => {
+    const stubs = createOfflineStubs();
+    const { app, db } = createApp({
+      config: {
+        sqliteDbPath: ':memory:',
+        nodeEnv: 'test',
+        simulationMode: true,
+      },
+      ...stubs,
+    });
+
+    try {
+      const healthRes = await request(app).get('/api/health').expect(200);
+      assert.equal(healthRes.body.clusterConnected, false);
+      assert.equal(healthRes.body.isSimulated, true);
+      assert.equal(healthRes.body.dataSource, 'backend-simulated-lab');
+
+      const dashRes = await request(app).get('/api/dashboard').expect(200);
+      assert.equal(dashRes.body.overview.networkStatus, 'Healthy');
+      assert.equal(dashRes.body.overview.activeNetworkFunctions, 6);
+
+      await request(app)
+        .post('/api/alerts')
+        .send({
+          severity: 'critical',
+          source: 'test-suite',
+          target: 'UPF (open5gs-upf)',
+          rule: 'PodCrashLoopBackOff',
+          message: 'Injected fault in simulation mode',
+        })
+        .expect(201);
+
+      const degradedRes = await request(app).get('/api/dashboard').expect(200);
+      assert.equal(degradedRes.body.overview.networkStatus, 'Degraded');
+      assert.equal(degradedRes.body.overview.activeNetworkFunctions, 5);
+
+      const recoverRes = await request(app)
+        .post('/api/recovery/restart/upf')
+        .send({ reason: 'Recover simulated UPF' })
+        .expect(200);
+      assert.equal(recoverRes.body.event.mode, 'simulated-lab');
+
+      const healthyAgainRes = await request(app).get('/api/dashboard').expect(200);
+      assert.equal(healthyAgainRes.body.overview.networkStatus, 'Healthy');
+    } finally {
+      db.close();
+    }
+  });
 });

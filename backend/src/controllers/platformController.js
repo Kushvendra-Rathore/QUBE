@@ -28,6 +28,7 @@ export function createPlatformController({
   prometheusService,
   ranService,
   recoveryService,
+  simulatedLabService = null,
 }) {
   async function gatherLiveState() {
     const [monitoring, clusterSnapshot, promAlerts] = await Promise.all([
@@ -38,9 +39,21 @@ export function createPlatformController({
         : Promise.resolve([]),
     ]);
 
-    const workloadWithMetrics = clusterSnapshot.connected
-      ? await k8sService.getClusterWorkloadSnapshot(monitoring.perNfMetrics)
+    const useSimulatedLab =
+      !clusterSnapshot.connected && Boolean(config.simulationMode) && Boolean(simulatedLabService);
+
+    const effectiveCluster = useSimulatedLab
+      ? simulatedLabService.getClusterSnapshot()
       : clusterSnapshot;
+
+    const effectiveMonitoring =
+      !monitoring.connected && useSimulatedLab
+        ? simulatedLabService.getMonitoringSnapshot()
+        : monitoring;
+
+    const workloadWithMetrics = effectiveCluster.connected
+      ? await k8sService.getClusterWorkloadSnapshot(effectiveMonitoring.perNfMetrics)
+      : effectiveCluster;
 
     recoveryService.reconcileClusterFailures(workloadWithMetrics, promAlerts);
 
@@ -48,10 +61,12 @@ export function createPlatformController({
       workloadWithMetrics.networkFunctions,
     );
     const supportingWorkloads = workloadWithMetrics.supportingWorkloads;
-    const ranStatus = await ranService.getRanStatus(workloadWithMetrics);
+    const ranStatus = useSimulatedLab
+      ? effectiveCluster.ranStatus
+      : await ranService.getRanStatus(workloadWithMetrics);
 
     const clusterConnected = workloadWithMetrics.connected;
-    const prometheusConnected = monitoring.connected;
+    const prometheusConnected = effectiveMonitoring.connected;
     const activeNfs = networkFunctions.filter((nf) => nf.status === 'Running').length;
     const totalNfs = networkFunctions.length;
 
@@ -70,6 +85,10 @@ export function createPlatformController({
       clusterConnected,
     });
 
+    if (useSimulatedLab && evaluation.availabilityPercent === 0 && totalNfs > 0) {
+      evaluation.availabilityPercent = Number(((activeNfs / totalNfs) * 100).toFixed(1));
+    }
+
     if (clusterConnected) {
       repositories.recordEvaluationSnapshot({
         clusterConnected,
@@ -81,24 +100,30 @@ export function createPlatformController({
       });
     }
 
-    const networkStatus = !clusterConnected
-      ? 'Unavailable'
-      : activeNfs === totalNfs
-        ? 'Healthy'
-        : activeNfs >= 4
-          ? 'Degraded'
-          : 'Critical';
+    const networkStatus =
+      !clusterConnected && !useSimulatedLab
+        ? 'Unavailable'
+        : activeNfs === totalNfs
+          ? 'Healthy'
+          : activeNfs >= 4
+            ? 'Degraded'
+            : 'Critical';
 
-    const coreHealthScore = clusterConnected
-      ? Math.round((activeNfs / Math.max(totalNfs, 1)) * 100)
-      : 0;
+    const coreHealthScore =
+      clusterConnected || useSimulatedLab
+        ? Math.round((activeNfs / Math.max(totalNfs, 1)) * 100)
+        : 0;
 
     return {
       clusterConnected,
       clusterReason: workloadWithMetrics.reason,
       prometheusConnected,
       isSimulated: !clusterConnected,
-      dataSource: clusterConnected ? 'kubernetes-live' : 'backend-sqlite-cluster-offline',
+      dataSource: clusterConnected
+        ? 'kubernetes-live'
+        : useSimulatedLab
+          ? 'backend-simulated-lab'
+          : 'backend-sqlite-cluster-offline',
       overview: {
         networkStatus,
         coreHealthScore,
@@ -121,9 +146,9 @@ export function createPlatformController({
         ues: ranStatus.ues,
       },
       monitoring: {
-        trafficSupported: monitoring.trafficSupported,
-        trafficInterface: monitoring.trafficInterface,
-        timeSeries: monitoring.timeSeries,
+        trafficSupported: effectiveMonitoring.trafficSupported,
+        trafficInterface: effectiveMonitoring.trafficInterface,
+        timeSeries: effectiveMonitoring.timeSeries,
       },
       alerts,
       evaluation,
@@ -137,15 +162,22 @@ export function createPlatformController({
           k8sService.checkClusterHealth(),
           prometheusService.checkHealth(),
         ]);
+        const useSim = !cluster.connected && Boolean(config.simulationMode) && Boolean(simulatedLabService);
 
         res.json({
           status: 'ok',
           backendConnected: true,
           clusterConnected: cluster.connected,
-          clusterReason: cluster.reason,
+          clusterReason: useSim
+            ? 'Minikube/Kubernetes offline — explicit SIMULATION_MODE=true active'
+            : cluster.reason,
           prometheusConnected: prom.connected,
           isSimulated: !cluster.connected,
-          dataSource: cluster.connected ? 'kubernetes-live' : 'backend-sqlite-cluster-offline',
+          dataSource: cluster.connected
+            ? 'kubernetes-live'
+            : useSim
+              ? 'backend-simulated-lab'
+              : 'backend-sqlite-cluster-offline',
           database: {
             engine: 'sqlite',
             connected: true,
@@ -196,6 +228,9 @@ export function createPlatformController({
         const tailLines = Math.min(Number(req.query.tail || 100), 500);
         const result = await k8sService.getNetworkFunctionLogs(nfId, tailLines);
         if (!result.connected) {
+          if (config.simulationMode && simulatedLabService) {
+            return res.json(simulatedLabService.getSimulatedLogs(nfId));
+          }
           return res.status(503).json({
             error: 'Kubernetes cluster is not connected; pod logs are unavailable.',
             logs: [],
@@ -210,7 +245,17 @@ export function createPlatformController({
     async getMonitoring(_req, res, next) {
       try {
         const monitoring = await prometheusService.getMonitoringSnapshot();
-        res.json({
+        if (!monitoring.connected && config.simulationMode && simulatedLabService) {
+          const simMonitoring = simulatedLabService.getMonitoringSnapshot();
+          return res.json({
+            prometheusConnected: false,
+            isSimulated: true,
+            trafficSupported: simMonitoring.trafficSupported,
+            trafficInterface: simMonitoring.trafficInterface,
+            timeSeries: simMonitoring.timeSeries,
+          });
+        }
+        return res.json({
           prometheusConnected: monitoring.connected,
           trafficSupported: monitoring.trafficSupported,
           trafficInterface: monitoring.trafficInterface,
@@ -245,6 +290,14 @@ export function createPlatformController({
           });
         }
         const alert = repositories.createAlert(parsed.data);
+        if (config.simulationMode && simulatedLabService) {
+          const matchedNf = Object.keys(NF_BY_ID).find((id) =>
+            parsed.data.target.toLowerCase().includes(id),
+          );
+          if (matchedNf && parsed.data.severity === 'critical') {
+            simulatedLabService.injectFault(matchedNf);
+          }
+        }
         return res.status(201).json({ alert });
       } catch (err) {
         next(err);

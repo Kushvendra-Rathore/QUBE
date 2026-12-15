@@ -96,9 +96,10 @@ export function loadConfig(overrides = {}) {
         ? dbPathRaw
         : path.resolve(backendRoot, dbPathRaw);
 
+  const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development';
   return {
     port: Number(overrides.port ?? process.env.PORT ?? 5000),
-    nodeEnv: overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development',
+    nodeEnv,
     corsOrigin: overrides.corsOrigin ?? process.env.CORS_ORIGIN ?? 'http://localhost:3000',
     sqliteDbPath,
     k8sNamespace5g: overrides.k8sNamespace5g ?? process.env.K8S_NAMESPACE_5G ?? '5g-core',
@@ -117,6 +118,11 @@ export function loadConfig(overrides = {}) {
     allowSimulatedRecovery:
       overrides.allowSimulatedRecovery ??
       String(process.env.ALLOW_SIMULATED_RECOVERY || 'true').toLowerCase() === 'true',
+    simulationMode:
+      overrides.simulationMode ??
+      (nodeEnv === 'test'
+        ? false
+        : String(process.env.SIMULATION_MODE || 'false').toLowerCase() === 'true'),
     healthPollIntervalMs: Number(
       overrides.healthPollIntervalMs ?? process.env.HEALTH_POLL_INTERVAL_MS ?? 10000,
     ),

@@ -8,9 +8,11 @@ export function MonitoringPage({ data }) {
 
   const telemetryStatus = data.prometheusConnected
     ? 'Connected'
-    : data.backendConnected
-      ? 'Unavailable'
-      : 'Simulated';
+    : data.dataSource === 'backend-simulated-lab'
+      ? 'Simulated'
+      : data.backendConnected
+        ? 'Unavailable'
+        : 'Simulated';
 
   return (
     <>

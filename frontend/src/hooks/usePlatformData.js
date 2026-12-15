@@ -141,9 +141,26 @@ export function usePlatformData() {
   );
 
   const simulatePreviewFailure = useCallback(
-    (nfId = 'upf') => {
+    async (nfId = 'upf') => {
       if (data.backendConnected) {
-        setFeedback('Preview fault injection is disabled while connected to the backend.');
+        if (data.dataSource === 'backend-simulated-lab') {
+          try {
+            const targetName = `${nfId.toUpperCase()} (open5gs-${nfId})`;
+            const res = await createBackendAlert({
+              severity: 'critical',
+              source: 'simulated-lab-fault-test',
+              target: targetName,
+              rule: 'PodCrashLoopBackOff',
+              message: `Simulated pod failure injected on ${targetName} (recorded in SQLite).`,
+            });
+            setFeedback(`Simulated fault injected on ${nfId.toUpperCase()} (Alert ${res.alert?.id || ''} saved in SQLite).`);
+            await refresh();
+          } catch (error) {
+            setFeedback(`Fault injection failed: ${error.message}`);
+          }
+          return;
+        }
+        setFeedback('Preview fault injection is disabled while connected to the live backend.');
         return;
       }
 

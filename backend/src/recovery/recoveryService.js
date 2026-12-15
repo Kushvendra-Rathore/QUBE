@@ -17,7 +17,7 @@ export class ServiceUnavailableError extends Error {
   }
 }
 
-export function createRecoveryService(config, repositories, k8sService) {
+export function createRecoveryService(config, repositories, k8sService, simulatedLabService = null) {
   function getCooldownRemainingSec(nfId) {
     const nf = NF_BY_ID[nfId];
     if (!nf) return 0;
@@ -171,24 +171,33 @@ export function createRecoveryService(config, repositories, k8sService) {
       );
     }
 
+    if (config.simulationMode && simulatedLabService) {
+      simulatedLabService.recoverNf(normalizedId);
+    }
+
     const completedAt = new Date().toISOString();
+    const mode = config.simulationMode ? 'simulated-lab' : 'simulated-dry-run';
     const event = repositories.recordRecovery({
       targetNf: nf.name,
       deployment: nf.deployment,
       trigger: reason,
-      action: `Simulated dry-run restart (deployment/${nf.deployment}, cluster offline)`,
+      action: config.simulationMode
+        ? `Simulated lab restart (deployment/${nf.deployment}, Minikube offline)`
+        : `Simulated dry-run restart (deployment/${nf.deployment}, cluster offline)`,
       startedAt,
       completedAt,
       durationSeconds: 1,
       outcome: 'Succeeded',
-      mode: 'simulated-dry-run',
+      mode,
       cooldownUntil,
     });
     repositories.resolveAlertsForNf(nf.name);
 
     return {
       ok: true,
-      message: `Cluster offline: recorded simulated dry-run recovery for ${nf.name} in SQLite (no live pod restarted).`,
+      message: config.simulationMode
+        ? `Simulated lab: recovered ${nf.name} in backend state and recorded in SQLite (Minikube offline).`
+        : `Cluster offline: recorded simulated dry-run recovery for ${nf.name} in SQLite (no live pod restarted).`,
       event,
     };
   }

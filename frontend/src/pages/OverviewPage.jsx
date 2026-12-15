@@ -80,13 +80,13 @@ export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
             </p>
           </div>
           <div className="filter-row">
-            {!data.backendConnected && (
+            {(!data.backendConnected || data.dataSource === 'backend-simulated-lab') && (
               <button
                 type="button"
                 className="btn btn-danger"
                 onClick={() => onSimulateFailure('upf')}
               >
-                Simulate UPF Failure (Preview)
+                Simulate UPF Failure
               </button>
             )}
             <Link to="/network-functions" className="btn">

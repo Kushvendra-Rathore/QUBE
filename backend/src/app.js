@@ -9,6 +9,7 @@ import { createK8sService } from './k8s/k8sService.js';
 import { createPrometheusService } from './monitoring/prometheusService.js';
 import { createRanService } from './ran/ranService.js';
 import { createRecoveryService } from './recovery/recoveryService.js';
+import { createSimulatedLabService } from './simulation/simulatedLabService.js';
 import { createPlatformController } from './controllers/platformController.js';
 import { createApiRoutes } from './routes/apiRoutes.js';
 
@@ -20,8 +21,10 @@ export function createApp(overrides = {}) {
   const k8sService = overrides.k8sService || createK8sService(config);
   const prometheusService = overrides.prometheusService || createPrometheusService(config);
   const ranService = overrides.ranService || createRanService(config, k8sService);
+  const simulatedLabService = overrides.simulatedLabService || createSimulatedLabService();
   const recoveryService =
-    overrides.recoveryService || createRecoveryService(config, repositories, k8sService);
+    overrides.recoveryService ||
+    createRecoveryService(config, repositories, k8sService, simulatedLabService);
 
   const controller = createPlatformController({
     config,
@@ -30,6 +33,7 @@ export function createApp(overrides = {}) {
     prometheusService,
     ranService,
     recoveryService,
+    simulatedLabService,
   });
 
   async function runBackgroundReconcile() {
@@ -78,6 +82,14 @@ export function createApp(overrides = {}) {
 
   app.get('/api', (_req, res) => {
     res.redirect('/');
+  });
+
+  app.get('/', (_req, res) => {
+    res.json({
+      service: 'QUBE 5G Control Plane API',
+      health: '/api/health',
+      dashboard: config.corsOrigin,
+    });
   });
 
   app.use('/api', createApiRoutes(controller));
