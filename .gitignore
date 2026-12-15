@@ -10,8 +10,8 @@ yarn-error.log*
 .env.*.local
 *.kubeconfig
 kubeconfig*
-infra/k8s/**/secrets/*.yaml
-!infra/k8s/**/secrets/*.example.yaml
+infrastructure/kubernetes/**/secrets/*.yaml
+!infrastructure/kubernetes/**/secrets/*.example.yaml
 
 # SQLite Backend Database & Runtime Data
 backend/data/
@@ -21,9 +21,9 @@ backend/data/
 *.sqlite
 *.sqlite3
 
-# Frontend Builds
-frontend/build/
+# Frontend Builds (Vite)
 frontend/dist/
+frontend/build/
 
 # Logs & OS Artifacts
 logs/

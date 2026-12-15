@@ -1,0 +1,41 @@
+# Project Status
+
+**Project:** Cloud-Native 5G Core Deployment, Monitoring and Fault Recovery Platform  
+**Last Updated:** 2026-12-15  
+**Current Phase:** Phase 1 Complete (Awaiting Approval for Phase 2)
+
+---
+
+## Phase Progress
+
+| Phase | Description | Status | Notes |
+|---|---|---|---|
+| **Phase 1** | Initialize project structure and Git | Completed | Modular folder structure created (`frontend/`, `backend/`, `infrastructure/`, `monitoring/`, `scripts/`, `docs/`), Git connected to `origin/main`. |
+| **Phase 2** | React + Vite dashboard | Pending | Overview, Network Functions, Monitoring, Alerts, Recovery History pages. |
+| **Phase 3** | Node.js + Express backend & SQLite | Pending | REST APIs, SQLite schema, honest status/telemetry endpoints, controlled recovery endpoints. |
+| **Phase 4** | Docker, Minikube, Open5GS & UERANSIM | Pending | Requires BIOS virtualization (`VT-x`/`AMD-V`), Ubuntu WSL2, Docker, Minikube, `kubectl`, and SCTP/TUN verification. |
+| **Phase 5** | Prometheus, Grafana, failure detection & recovery | Pending | Metrics integration, alert rules, pod failure detection, controlled restarts, SQLite history. |
+| **Phase 6** | Final integration, evaluation & docs | Pending | Full end-to-end verification, fault injection evaluation, final documentation. |
+
+---
+
+## Environment & System Resource Audit (2026-12-15)
+
+- **Host OS:** Windows 11 Home Single Language (`10.0.26300`)
+- **CPU / RAM / Disk:** 16 logical threads | 15.7 GB RAM | 52.03 GB free on `C:`
+- **Installed Locally (Windows):** `git`, `node` (`v24.14.1`), `npm` (`11.11.0`)
+- **Environment Prerequisites Pending Before Phase 4:**
+  - `VirtualizationFirmwareEnabled` is currently `False` (needs enabling in BIOS/UEFI).
+  - No WSL2 Linux distribution is installed yet (`wsl -l -v` reports none).
+  - `docker`, `minikube`, and `kubectl` are not yet installed.
+  - Setup guide documented in `docs/phase-0-environment-setup.md`.
+
+---
+
+## Architectural Guardrails Confirmed
+
+- Single monolithic Express backend (no microservices).
+- SQLite used exclusively for platform history/alerts/evaluation; MongoDB used separately for Open5GS subscribers.
+- No hardcoded fake monitoring values presented as live measurements; simulated vs live infrastructure data explicitly distinguished.
+- No Kubernetes credentials exposed in frontend code.
+- Controlled, whitelisted recovery operations only.
