@@ -5,24 +5,24 @@ import React, { useId } from 'react';
  */
 export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
   const chartId = useId().replace(/:/g, '');
-  const width = 520;
-  const height = 186;
-  const padX = 38;
-  const padY = 20;
+  const width = 540;
+  const height = 196;
+  const padX = 42;
+  const padY = 22;
   const plotW = width - padX * 2;
   const plotH = height - padY * 2;
 
   if (!data || data.length === 0) {
     return (
       <div className="chart-box">
-        <div className="section-header" style={{ marginBottom: 8 }}>
+        <div className="section-header" style={{ marginBottom: 10 }}>
           <div>
             <h3 className="section-title">{title}</h3>
             {subtitle && <p className="section-subtitle">{subtitle}</p>}
           </div>
           <span className="badge badge-neutral">No Samples</span>
         </div>
-        <div style={{ padding: '36px 12px', textAlign: 'center', color: '#9fb0c9', fontSize: 13 }}>
+        <div className="chart-empty">
           No Prometheus time-series samples available yet. Start Prometheus in Minikube and
           port-forward <span className="mono">:9090</span> to populate live metrics.
         </div>
@@ -55,7 +55,7 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
 
   return (
     <div className="chart-box">
-      <div className="section-header" style={{ marginBottom: 8 }}>
+      <div className="section-header" style={{ marginBottom: 10 }}>
         <div>
           <h3 className="section-title">{title}</h3>
           {subtitle && <p className="section-subtitle">{subtitle}</p>}
@@ -75,15 +75,15 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
       <svg
         viewBox={`0 0 ${width} ${height}`}
         width="100%"
-        height="186"
+        height="196"
         role="img"
         aria-label={title}
       >
         <defs>
           {series.map((s) => (
             <linearGradient key={s.key} id={`${chartId}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={s.color} stopOpacity="0.28" />
-              <stop offset="100%" stopColor={s.color} stopOpacity="0.02" />
+              <stop offset="0%" stopColor={s.color} stopOpacity="0.32" />
+              <stop offset="100%" stopColor={s.color} stopOpacity="0.01" />
             </linearGradient>
           ))}
         </defs>
@@ -97,10 +97,10 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
                 y1={y}
                 x2={width - padX}
                 y2={y}
-                stroke="#22314a"
-                strokeDasharray="3 3"
+                stroke="rgba(148, 163, 184, 0.14)"
+                strokeDasharray="3 4"
               />
-              <text x={4} y={y + 4} fill="#70829d" fontSize="10">
+              <text x={4} y={y + 4} fill="#64748b" fontSize="10" fontFamily="JetBrains Mono, monospace">
                 {(maxVal * ratio).toFixed(0)}
               </text>
             </g>
@@ -125,9 +125,9 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
                   key={`${s.key}-${idx}`}
                   cx={p.x}
                   cy={p.y}
-                  r="3"
+                  r="3.2"
                   fill={s.color}
-                  stroke="#101827"
+                  stroke="#080d18"
                   strokeWidth="1.5"
                 />
               ))}
@@ -143,8 +143,9 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
               x={x}
               y={height - 4}
               textAnchor="middle"
-              fill="#70829d"
+              fill="#64748b"
               fontSize="10"
+              fontFamily="JetBrains Mono, monospace"
             >
               {point.label}
             </text>
@@ -170,10 +171,10 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
 export function BarComparisonChart({ title, items, valueKey, maxValue, unit, color = '#3b82f6' }) {
   return (
     <div className="chart-box">
-      <div className="section-header" style={{ marginBottom: 10 }}>
+      <div className="section-header" style={{ marginBottom: 12 }}>
         <h3 className="section-title">{title}</h3>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
         {items.map((item) => {
           const val = Number(item[valueKey] || 0);
           const max = maxValue || Math.max(...items.map((i) => Number(i[valueKey] || 0)), 1);
@@ -184,29 +185,21 @@ export function BarComparisonChart({ title, items, valueKey, maxValue, unit, col
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
-                  fontSize: 12,
-                  marginBottom: 4,
+                  fontSize: 12.5,
+                  marginBottom: 5,
                 }}
               >
-                <span>{item.name}</span>
-                <span className="mono">
+                <span style={{ fontWeight: 500 }}>{item.name}</span>
+                <span className="mono" style={{ color: '#cbd5e1' }}>
                   {val} {unit}
                 </span>
               </div>
-              <div
-                style={{
-                  height: 8,
-                  borderRadius: 999,
-                  background: '#0b111b',
-                  overflow: 'hidden',
-                }}
-              >
+              <div className="meter-track" style={{ height: 7 }}>
                 <div
+                  className="meter-fill"
                   style={{
                     width: `${pct}%`,
-                    height: '100%',
-                    background: item.status === 'Running' ? color : '#ef4444',
-                    borderRadius: 999,
+                    background: item.status === 'Running' ? color : '#f43f5e',
                   }}
                 />
               </div>

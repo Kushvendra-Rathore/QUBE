@@ -1,13 +1,13 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Activity,
   Bell,
   History,
   LayoutDashboard,
   Network,
+  RadioTower,
   RefreshCw,
-  Server,
 } from 'lucide-react';
 import { DataSourceNotice } from './DataSourceNotice';
 
@@ -19,6 +19,14 @@ const NAV_ITEMS = [
   { to: '/recovery', label: 'Recovery History', icon: History },
 ];
 
+const ROUTE_TITLES = {
+  '/': { title: 'Cloud-Native 5G Core Operations', badge: '5G SA NOC' },
+  '/network-functions': { title: 'Network Functions & Pods', badge: 'Open5GS + UERANSIM' },
+  '/monitoring': { title: 'Resource & Traffic Telemetry', badge: 'Prometheus' },
+  '/alerts': { title: 'Failure & Anomaly Queue', badge: 'Detection' },
+  '/recovery': { title: 'Fault Recovery & Evaluation', badge: 'SQLite Audit' },
+};
+
 export function Layout({
   data,
   loading,
@@ -29,14 +37,16 @@ export function Layout({
   onDismissFeedback,
   children,
 }) {
+  const { pathname } = useLocation();
   const activeAlerts = data.overview?.activeAlertsCount || 0;
+  const pageMeta = ROUTE_TITLES[pathname] || ROUTE_TITLES['/'];
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">
-            <Server size={18} />
+            <RadioTower size={19} />
           </div>
           <div>
             <div className="brand-title">QUBE 5G Control</div>
@@ -44,30 +54,52 @@ export function Layout({
           </div>
         </div>
 
-        <nav className="nav-list" aria-label="Primary navigation">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, showAlertCount }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            >
-              <span className="nav-link-inner">
-                <Icon size={16} />
-                <span>{label}</span>
-              </span>
-              {showAlertCount && activeAlerts > 0 && (
-                <span className="nav-count">{activeAlerts}</span>
-              )}
-            </NavLink>
-          ))}
-        </nav>
+        <div>
+          <div className="nav-section-label">Operations</div>
+          <nav className="nav-list" aria-label="Primary navigation">
+            {NAV_ITEMS.map(({ to, label, icon: Icon, showAlertCount }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              >
+                <span className="nav-link-inner">
+                  <Icon size={16} />
+                  <span>{label}</span>
+                </span>
+                {showAlertCount && activeAlerts > 0 && (
+                  <span className="nav-count">{activeAlerts}</span>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
 
         <div className="sidebar-footer">
-          <strong>Connection Scope</strong>
-          <div>Frontend talks strictly to Express REST API (`/api/*`).</div>
-          <div style={{ marginTop: 6, color: '#9fb0c9' }}>
-            Backend: {data.backendConnected ? 'Connected' : 'Offline (Preview)'}
+          <strong>Control Plane Link</strong>
+          <div className="diag-list">
+            <div className="diag-row">
+              <span className="diag-label">
+                <span className={`diag-dot ${data.backendConnected ? 'ok' : 'off'}`} />
+                Express + SQLite
+              </span>
+              <span className="mono">{data.backendConnected ? 'UP' : 'OFF'}</span>
+            </div>
+            <div className="diag-row">
+              <span className="diag-label">
+                <span className={`diag-dot ${data.clusterConnected ? 'ok' : 'off'}`} />
+                Minikube K8s
+              </span>
+              <span className="mono">{data.clusterConnected ? 'UP' : 'OFF'}</span>
+            </div>
+            <div className="diag-row">
+              <span className="diag-label">
+                <span className={`diag-dot ${data.prometheusConnected ? 'ok' : 'off'}`} />
+                Prometheus
+              </span>
+              <span className="mono">{data.prometheusConnected ? 'UP' : 'OFF'}</span>
+            </div>
           </div>
         </div>
       </aside>
@@ -75,14 +107,18 @@ export function Layout({
       <div className="main-area">
         <header className="topbar">
           <div>
-            <h1 className="topbar-title">Cloud-Native 5G Core Operations</h1>
+            <div className="topbar-title-row">
+              <h1 className="topbar-title">{pageMeta.title}</h1>
+              <span className="topbar-pill">{pageMeta.badge}</span>
+            </div>
             <div className="topbar-subtitle">
-              Last updated: {new Date(data.lastUpdated).toLocaleTimeString()} | Namespace: 5g-core
+              Last updated: {new Date(data.lastUpdated).toLocaleTimeString()} | Namespace:{' '}
+              <span className="mono">5g-core</span>
             </div>
           </div>
 
           <div className="topbar-actions">
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+            <label className="poll-toggle">
               <input
                 type="checkbox"
                 checked={autoRefresh}
@@ -91,7 +127,7 @@ export function Layout({
               Auto-poll (10s)
             </label>
             <button type="button" className="btn" onClick={onRefresh} disabled={loading}>
-              <RefreshCw size={14} />
+              <RefreshCw size={14} className={loading ? 'spin' : ''} />
               {loading ? 'Refreshing...' : 'Refresh'}
             </button>
           </div>
