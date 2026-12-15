@@ -58,6 +58,28 @@ export function createApp(overrides = {}) {
     app.use(morgan('dev'));
   }
 
+  app.get('/', (_req, res) => {
+    res.json({
+      service: 'qube-5g-backend',
+      status: 'running',
+      dashboardUrl: config.corsOrigin,
+      endpoints: [
+        '/api/health',
+        '/api/dashboard',
+        '/api/network-functions',
+        '/api/monitoring',
+        '/api/alerts',
+        '/api/recovery/history',
+        '/api/recovery/evaluation',
+        '/api/deployments',
+      ],
+    });
+  });
+
+  app.get('/api', (_req, res) => {
+    res.redirect('/');
+  });
+
   app.use('/api', createApiRoutes(controller));
 
   app.use((_req, res) => {
