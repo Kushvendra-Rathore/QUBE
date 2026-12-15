@@ -1,0 +1,167 @@
+import { NF_BY_ID } from '../config/env.js';
+
+export class CooldownError extends Error {
+  constructor(nfId, remainingSeconds) {
+    super(
+      `Recovery cooldown active for ${nfId.toUpperCase()}. Wait ${remainingSeconds}s before another restart.`,
+    );
+    this.statusCode = 429;
+    this.cooldownRemainingSec = remainingSeconds;
+  }
+}
+
+export class ServiceUnavailableError extends Error {
+  constructor(message) {
+    super(message);
+    this.statusCode = 503;
+  }
+}
+
+export function createRecoveryService(config, repositories, k8sService) {
+  function getCooldownRemainingSec(nfId) {
+    const nf = NF_BY_ID[nfId];
+    if (!nf) return 0;
+    const latest = repositories.getLatestRecoveryForNf(nf.name);
+    if (!latest?.cooldownUntil) return 0;
+    const remainingMs = new Date(latest.cooldownUntil).getTime() - Date.now();
+    return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+  }
+
+  function applyCooldownToNetworkFunctions(networkFunctions) {
+    return networkFunctions.map((nf) => ({
+      ...nf,
+      cooldownRemainingSec: getCooldownRemainingSec(nf.id),
+      restartable:
+        nf.restartable || config.allowSimulatedRecovery
+          ? getCooldownRemainingSec(nf.id) === 0
+          : false,
+    }));
+  }
+
+  function reconcileClusterFailures(workloadSnapshot) {
+    if (!workloadSnapshot.connected) return [];
+
+    const createdAlerts = [];
+    for (const nf of workloadSnapshot.networkFunctions) {
+      if (nf.status !== 'Running') {
+        const severity = ['CrashLoopBackOff', 'OOMKilled', 'Failed'].includes(nf.status)
+          ? 'critical'
+          : 'warning';
+        const alert = repositories.createAlert({
+          severity,
+          status: 'active',
+          source: 'kubernetes-pod-watcher',
+          target: `${nf.name} (${nf.deployment})`,
+          rule: `NF_${nf.status}`,
+          message: `Pod ${nf.podName} in namespace ${nf.namespace} is in state ${nf.status} (${nf.readyReplicas}/${nf.desiredReplicas} ready, ${nf.restarts} restarts).`,
+          fingerprint: `k8s-nf-${nf.id}-${nf.status}`,
+        });
+        createdAlerts.push(alert);
+      } else {
+        repositories.resolveAlertsForNf(nf.name);
+      }
+    }
+    return createdAlerts;
+  }
+
+  async function triggerControlledRestart(nfId, reason = 'Manual operator recovery') {
+    const normalizedId = String(nfId || '').trim().toLowerCase();
+    const nf = NF_BY_ID[normalizedId];
+    if (!nf) {
+      const err = new Error(
+        `Invalid network function '${nfId}'. Allowed NFs: ${Object.keys(NF_BY_ID).join(', ')}`,
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const remaining = getCooldownRemainingSec(normalizedId);
+    if (remaining > 0) {
+      throw new CooldownError(normalizedId, remaining);
+    }
+
+    const startedAtMs = Date.now();
+    const startedAt = new Date(startedAtMs).toISOString();
+    const cooldownUntil = new Date(
+      startedAtMs + config.recoveryCooldownSeconds * 1000,
+    ).toISOString();
+
+    const clusterHealth = await k8sService.checkClusterHealth();
+
+    if (clusterHealth.connected) {
+      try {
+        const result = await k8sService.restartNetworkFunctionDeployment(normalizedId);
+        const completedAtMs = Date.now();
+        const durationSeconds = Math.max(1, Math.round((completedAtMs - startedAtMs) / 1000));
+        const event = repositories.recordRecovery({
+          targetNf: nf.name,
+          deployment: nf.deployment,
+          trigger: reason,
+          action: result.commandEquivalent,
+          startedAt,
+          completedAt: new Date(completedAtMs).toISOString(),
+          durationSeconds,
+          outcome: 'Succeeded',
+          mode: 'kubernetes-live',
+          cooldownUntil,
+        });
+        repositories.resolveAlertsForNf(nf.name);
+        return {
+          ok: true,
+          message: `Controlled rollout restart triggered for ${nf.name} in Kubernetes (${result.namespace}).`,
+          event,
+        };
+      } catch (error) {
+        const completedAtMs = Date.now();
+        const durationSeconds = Math.max(1, Math.round((completedAtMs - startedAtMs) / 1000));
+        repositories.recordRecovery({
+          targetNf: nf.name,
+          deployment: nf.deployment,
+          trigger: reason,
+          action: `kubectl rollout restart deployment/${nf.deployment} -n ${config.k8sNamespace5g}`,
+          startedAt,
+          completedAt: new Date(completedAtMs).toISOString(),
+          durationSeconds,
+          outcome: 'Failed',
+          mode: 'kubernetes-live',
+          cooldownUntil,
+        });
+        throw error;
+      }
+    }
+
+    if (!config.allowSimulatedRecovery) {
+      throw new ServiceUnavailableError(
+        `Kubernetes cluster is unavailable (${clusterHealth.reason}). Live restart aborted.`,
+      );
+    }
+
+    const completedAt = new Date().toISOString();
+    const event = repositories.recordRecovery({
+      targetNf: nf.name,
+      deployment: nf.deployment,
+      trigger: reason,
+      action: `Simulated dry-run restart (deployment/${nf.deployment}, cluster offline)`,
+      startedAt,
+      completedAt,
+      durationSeconds: 1,
+      outcome: 'Succeeded',
+      mode: 'simulated-dry-run',
+      cooldownUntil,
+    });
+    repositories.resolveAlertsForNf(nf.name);
+
+    return {
+      ok: true,
+      message: `Cluster offline: recorded simulated dry-run recovery for ${nf.name} in SQLite (no live pod restarted).`,
+      event,
+    };
+  }
+
+  return {
+    getCooldownRemainingSec,
+    applyCooldownToNetworkFunctions,
+    reconcileClusterFailures,
+    triggerControlledRestart,
+  };
+}

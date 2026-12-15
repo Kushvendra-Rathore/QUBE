@@ -1,0 +1,307 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+
+function createOfflineStubs() {
+  return {
+    k8sService: {
+      async checkClusterHealth() {
+        return { connected: false, reason: 'Kubeconfig not configured (test)' };
+      },
+      async getClusterWorkloadSnapshot() {
+        return {
+          connected: false,
+          reason: 'Kubeconfig not configured (test)',
+          networkFunctions: [
+            'amf',
+            'smf',
+            'upf',
+            'nrf',
+            'ausf',
+            'udm',
+          ].map((id) => ({
+            id,
+            name: id.toUpperCase(),
+            fullName: id.toUpperCase(),
+            namespace: '5g-core',
+            deployment: `open5gs-${id}`,
+            podName: 'Not deployed / cluster offline',
+            desiredReplicas: 0,
+            readyReplicas: 0,
+            status: 'Unavailable',
+            restarts: 0,
+            cpuPercent: 0,
+            memoryMiB: 0,
+            memoryLimitMiB: 256,
+            restartable: false,
+            cooldownRemainingSec: 0,
+            age: 'N/A',
+          })),
+          supportingWorkloads: [],
+        };
+      },
+      async restartNetworkFunctionDeployment() {
+        throw new Error('Should not call live restart when offline');
+      },
+      async getNetworkFunctionLogs() {
+        return { connected: false, podName: null, logs: [] };
+      },
+      getKubeConfig() {
+        return null;
+      },
+    },
+    prometheusService: {
+      async checkHealth() {
+        return { connected: false };
+      },
+      async getMonitoringSnapshot() {
+        return {
+          connected: false,
+          trafficSupported: false,
+          trafficInterface: 'Unavailable (Prometheus offline)',
+          perNfMetrics: {},
+          timeSeries: [],
+        };
+      },
+    },
+  };
+}
+
+describe('QUBE Phase 3 Express + SQLite Backend', () => {
+  it('reports honest offline Kubernetes/Prometheus status on /api/health and /api/dashboard', async () => {
+    const stubs = createOfflineStubs();
+    const { app, db } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      ...stubs,
+    });
+
+    try {
+      const healthRes = await request(app).get('/api/health').expect(200);
+      assert.equal(healthRes.body.backendConnected, true);
+      assert.equal(healthRes.body.clusterConnected, false);
+      assert.equal(healthRes.body.prometheusConnected, false);
+      assert.equal(healthRes.body.isSimulated, true);
+      assert.equal(healthRes.body.database.engine, 'sqlite');
+      assert.equal(healthRes.body.database.isolatedFromOpen5gsMongo, true);
+
+      const dashRes = await request(app).get('/api/dashboard').expect(200);
+      assert.equal(dashRes.body.isSimulated, true);
+      assert.equal(dashRes.body.overview.networkStatus, 'Unavailable');
+      assert.equal(dashRes.body.overview.coreHealthScore, 0);
+      assert.equal(dashRes.body.overview.registeredUes, 0);
+
+      const monRes = await request(app).get('/api/monitoring').expect(200);
+      assert.equal(monRes.body.prometheusConnected, false);
+      assert.equal(monRes.body.trafficSupported, false);
+      assert.deepEqual(monRes.body.timeSeries, []);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('persists alerts in SQLite and supports acknowledge and resolve workflows', async () => {
+    const stubs = createOfflineStubs();
+    const { app, db } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      ...stubs,
+    });
+
+    try {
+      const createRes = await request(app)
+        .post('/api/alerts')
+        .send({
+          severity: 'critical',
+          source: 'test-suite',
+          target: 'UPF (open5gs-upf)',
+          rule: 'PodCrashLoopBackOff',
+          message: 'Test alert for UPF failure',
+        })
+        .expect(201);
+
+      const alertId = createRes.body.alert.id;
+      assert.equal(createRes.body.alert.status, 'active');
+
+      const listRes = await request(app).get('/api/alerts').expect(200);
+      assert.equal(listRes.body.alerts.length, 1);
+      assert.equal(listRes.body.alerts[0].id, alertId);
+
+      const ackRes = await request(app).post(`/api/alerts/${alertId}/acknowledge`).expect(200);
+      assert.equal(ackRes.body.alert.status, 'acknowledged');
+
+      const resRes = await request(app).post(`/api/alerts/${alertId}/resolve`).expect(200);
+      assert.equal(resRes.body.alert.status, 'resolved');
+
+      await request(app).post(`/api/alerts/${alertId}/invalid`).expect(400);
+      await request(app).post('/api/alerts/ALT-MISSING/resolve').expect(404);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('enforces NF whitelist, cooldown protection, and SQLite recovery history', async () => {
+    const stubs = createOfflineStubs();
+    const { app, db } = createApp({
+      config: {
+        sqliteDbPath: ':memory:',
+        nodeEnv: 'test',
+        recoveryCooldownSeconds: 120,
+        allowSimulatedRecovery: true,
+      },
+      ...stubs,
+    });
+
+    try {
+      await request(app)
+        .post('/api/recovery/restart/arbitrary-pod')
+        .send({ reason: 'Invalid target test' })
+        .expect(400);
+
+      await request(app)
+        .post('/api/alerts')
+        .send({
+          severity: 'critical',
+          source: 'test-suite',
+          target: 'UPF (open5gs-upf)',
+          rule: 'NF_CrashLoopBackOff',
+          message: 'UPF down before recovery',
+        })
+        .expect(201);
+
+      const restartRes = await request(app)
+        .post('/api/recovery/restart/upf')
+        .send({ reason: 'Unit test controlled recovery' })
+        .expect(200);
+
+      assert.equal(restartRes.body.ok, true);
+      assert.equal(restartRes.body.event.targetNf, 'UPF');
+      assert.equal(restartRes.body.event.mode, 'simulated-dry-run');
+
+      // Second immediate restart must be blocked by cooldown
+      const cooldownRes = await request(app)
+        .post('/api/recovery/restart/upf')
+        .send({ reason: 'Should hit cooldown' })
+        .expect(429);
+      assert.ok(cooldownRes.body.cooldownRemainingSec > 0);
+
+      // Recovery history and evaluation metrics reflect SQLite state
+      const histRes = await request(app).get('/api/recovery/history').expect(200);
+      assert.equal(histRes.body.history.length, 1);
+      assert.equal(histRes.body.evaluation.totalRecoveries, 1);
+      assert.equal(histRes.body.evaluation.recoverySuccessRate, 100);
+
+      // Matching UPF alert was resolved upon recovery
+      const alertsRes = await request(app).get('/api/alerts').expect(200);
+      assert.equal(alertsRes.body.alerts[0].status, 'resolved');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('detects live K8s pod failures, triggers live restart, and logs deployments', async () => {
+    let restartCalled = false;
+    const mockK8s = {
+      async checkClusterHealth() {
+        return { connected: true, reason: null };
+      },
+      async getClusterWorkloadSnapshot() {
+        return {
+          connected: true,
+          reason: null,
+          networkFunctions: [
+            {
+              id: 'amf',
+              name: 'AMF',
+              fullName: 'Access and Mobility Management Function',
+              namespace: '5g-core',
+              deployment: 'open5gs-amf',
+              podName: 'open5gs-amf-1',
+              desiredReplicas: 1,
+              readyReplicas: 1,
+              status: 'Running',
+              restarts: 0,
+              cpuPercent: 10,
+              memoryMiB: 120,
+              memoryLimitMiB: 512,
+              restartable: true,
+              cooldownRemainingSec: 0,
+              age: '10m',
+            },
+            {
+              id: 'upf',
+              name: 'UPF',
+              fullName: 'User Plane Function',
+              namespace: '5g-core',
+              deployment: 'open5gs-upf',
+              podName: 'open5gs-upf-1',
+              desiredReplicas: 1,
+              readyReplicas: 0,
+              status: 'CrashLoopBackOff',
+              restarts: 2,
+              cpuPercent: 2,
+              memoryMiB: 150,
+              memoryLimitMiB: 512,
+              restartable: true,
+              cooldownRemainingSec: 0,
+              age: '5m',
+            },
+          ],
+          supportingWorkloads: [],
+        };
+      },
+      async restartNetworkFunctionDeployment(nfId) {
+        restartCalled = true;
+        return {
+          deployment: `open5gs-${nfId}`,
+          namespace: '5g-core',
+          restartedAt: new Date().toISOString(),
+          commandEquivalent: `kubectl rollout restart deployment/open5gs-${nfId} -n 5g-core`,
+        };
+      },
+      async getNetworkFunctionLogs() {
+        return { connected: true, podName: 'open5gs-upf-1', logs: ['PFCP setup ok'] };
+      },
+      getKubeConfig() {
+        return null;
+      },
+    };
+
+    const { app, db } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      k8sService: mockK8s,
+      prometheusService: createOfflineStubs().prometheusService,
+    });
+
+    try {
+      const dashRes = await request(app).get('/api/dashboard').expect(200);
+      assert.equal(dashRes.body.isSimulated, false);
+      assert.equal(dashRes.body.dataSource, 'kubernetes-live');
+      assert.equal(dashRes.body.overview.networkStatus, 'Critical');
+      assert.equal(dashRes.body.overview.activeAlertsCount, 1);
+
+      const restartRes = await request(app)
+        .post('/api/recovery/restart/upf')
+        .send({ reason: 'Recover crashed UPF' })
+        .expect(200);
+
+      assert.equal(restartCalled, true);
+      assert.equal(restartRes.body.event.mode, 'kubernetes-live');
+
+      const depRes = await request(app)
+        .post('/api/deployments')
+        .send({
+          component: 'open5gs-upf',
+          action: 'deploy',
+          status: 'Applied',
+          details: 'Phase 4 test deployment entry',
+        })
+        .expect(201);
+      assert.equal(depRes.body.deployment.component, 'open5gs-upf');
+
+      const listDepRes = await request(app).get('/api/deployments').expect(200);
+      assert.equal(listDepRes.body.history.length, 1);
+    } finally {
+      db.close();
+    }
+  });
+});

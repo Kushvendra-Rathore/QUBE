@@ -1,0 +1,63 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import { loadConfig } from './config/env.js';
+import { initDatabase } from './db/sqlite.js';
+import { createRepositories } from './db/repositories.js';
+import { createK8sService } from './k8s/k8sService.js';
+import { createPrometheusService } from './monitoring/prometheusService.js';
+import { createRanService } from './ran/ranService.js';
+import { createRecoveryService } from './recovery/recoveryService.js';
+import { createPlatformController } from './controllers/platformController.js';
+import { createApiRoutes } from './routes/apiRoutes.js';
+
+export function createApp(overrides = {}) {
+  const config = loadConfig(overrides.config || {});
+  const db = overrides.db || initDatabase(config.sqliteDbPath);
+  const repositories = overrides.repositories || createRepositories(db);
+
+  const k8sService = overrides.k8sService || createK8sService(config);
+  const prometheusService = overrides.prometheusService || createPrometheusService(config);
+  const ranService = overrides.ranService || createRanService(config, k8sService);
+  const recoveryService =
+    overrides.recoveryService || createRecoveryService(config, repositories, k8sService);
+
+  const controller = createPlatformController({
+    config,
+    repositories,
+    k8sService,
+    prometheusService,
+    ranService,
+    recoveryService,
+  });
+
+  const app = express();
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: config.corsOrigin,
+      credentials: false,
+    }),
+  );
+  app.use(express.json({ limit: '256kb' }));
+  if (config.nodeEnv !== 'test') {
+    app.use(morgan('dev'));
+  }
+
+  app.use('/api', createApiRoutes(controller));
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
+
+  app.use((err, _req, res, _next) => {
+    const status = err.statusCode || 500;
+    res.status(status).json({
+      error: err.message || 'Internal server error',
+    });
+  });
+
+  return { app, db, config, repositories, k8sService, prometheusService, recoveryService };
+}

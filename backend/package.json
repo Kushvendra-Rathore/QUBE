@@ -1,0 +1,27 @@
+{
+  "name": "qube-5g-backend",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Node.js + Express control plane, SQLite persistence, and telemetry API for the 5G Core Management Platform",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "dev": "node --watch --no-warnings src/server.js",
+    "start": "node --no-warnings src/server.js",
+    "test": "node --no-warnings --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@kubernetes/client-node": "^0.22.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "morgan": "^1.10.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "supertest": "^7.0.0"
+  }
+}
