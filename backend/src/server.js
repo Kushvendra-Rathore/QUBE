@@ -1,6 +1,6 @@
 import { createApp } from './app.js';
 
-const { app, db, config } = createApp();
+const { app, db, config, runBackgroundReconcile } = createApp();
 
 const server = app.listen(config.port, () => {
   console.log(
@@ -8,8 +8,15 @@ const server = app.listen(config.port, () => {
   );
 });
 
+const pollTimer = setInterval(() => {
+  runBackgroundReconcile().catch((err) => {
+    console.warn(`[qube-backend] Background reconcile error: ${err.message}`);
+  });
+}, config.healthPollIntervalMs);
+
 function shutdown(signal) {
   console.log(`[qube-backend] Received ${signal}, shutting down cleanly...`);
+  clearInterval(pollTimer);
   server.close(() => {
     try {
       db.close();

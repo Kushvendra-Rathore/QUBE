@@ -124,8 +124,36 @@ export function createPrometheusService(config) {
     }
   }
 
+  async function getActivePrometheusAlerts() {
+    try {
+      const response = await fetch(`${baseUrl}/api/v1/alerts`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!response.ok) return [];
+      const payload = await response.json();
+      const rawAlerts = payload.data?.alerts || [];
+      return rawAlerts
+        .filter((a) => a.state === 'firing')
+        .map((a) => ({
+          rule: a.labels?.alertname || 'PrometheusAlert',
+          severity: ['critical', 'warning', 'info'].includes(a.labels?.severity)
+            ? a.labels.severity
+            : 'warning',
+          target: a.labels?.pod || a.labels?.instance || '5g-core',
+          message:
+            a.annotations?.description ||
+            a.annotations?.summary ||
+            `Prometheus alert ${a.labels?.alertname || 'firing'}`,
+          fingerprint: `prom-${a.labels?.alertname || 'alert'}-${a.labels?.pod || a.labels?.instance || 'global'}`,
+        }));
+    } catch {
+      return [];
+    }
+  }
+
   return {
     checkHealth,
     getMonitoringSnapshot,
+    getActivePrometheusAlerts,
   };
 }

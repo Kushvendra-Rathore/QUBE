@@ -32,6 +32,18 @@ export function createApp(overrides = {}) {
     recoveryService,
   });
 
+  async function runBackgroundReconcile() {
+    const cluster = await k8sService.checkClusterHealth();
+    if (!cluster.connected) return;
+    const [snapshot, promAlerts] = await Promise.all([
+      k8sService.getClusterWorkloadSnapshot(),
+      typeof prometheusService.getActivePrometheusAlerts === 'function'
+        ? prometheusService.getActivePrometheusAlerts()
+        : Promise.resolve([]),
+    ]);
+    recoveryService.reconcileClusterFailures(snapshot, promAlerts);
+  }
+
   const app = express();
 
   app.use(helmet());
@@ -59,5 +71,14 @@ export function createApp(overrides = {}) {
     });
   });
 
-  return { app, db, config, repositories, k8sService, prometheusService, recoveryService };
+  return {
+    app,
+    db,
+    config,
+    repositories,
+    k8sService,
+    prometheusService,
+    recoveryService,
+    runBackgroundReconcile,
+  };
 }

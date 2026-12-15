@@ -38,29 +38,64 @@ export function createRecoveryService(config, repositories, k8sService) {
     }));
   }
 
-  function reconcileClusterFailures(workloadSnapshot) {
-    if (!workloadSnapshot.connected) return [];
-
+  function reconcileClusterFailures(workloadSnapshot, prometheusAlerts = []) {
     const createdAlerts = [];
-    for (const nf of workloadSnapshot.networkFunctions) {
-      if (nf.status !== 'Running') {
-        const severity = ['CrashLoopBackOff', 'OOMKilled', 'Failed'].includes(nf.status)
-          ? 'critical'
-          : 'warning';
-        const alert = repositories.createAlert({
-          severity,
-          status: 'active',
-          source: 'kubernetes-pod-watcher',
-          target: `${nf.name} (${nf.deployment})`,
-          rule: `NF_${nf.status}`,
-          message: `Pod ${nf.podName} in namespace ${nf.namespace} is in state ${nf.status} (${nf.readyReplicas}/${nf.desiredReplicas} ready, ${nf.restarts} restarts).`,
-          fingerprint: `k8s-nf-${nf.id}-${nf.status}`,
-        });
-        createdAlerts.push(alert);
-      } else {
-        repositories.resolveAlertsForNf(nf.name);
+
+    if (workloadSnapshot.connected) {
+      for (const nf of workloadSnapshot.networkFunctions) {
+        if (nf.status !== 'Running') {
+          const severity = ['CrashLoopBackOff', 'OOMKilled', 'Failed'].includes(nf.status)
+            ? 'critical'
+            : 'warning';
+          const alert = repositories.createAlert({
+            severity,
+            status: 'active',
+            source: 'kubernetes-pod-watcher',
+            target: `${nf.name} (${nf.deployment})`,
+            rule: `NF_${nf.status}`,
+            message: `Pod ${nf.podName} in namespace ${nf.namespace} is in state ${nf.status} (${nf.readyReplicas}/${nf.desiredReplicas} ready, ${nf.restarts} restarts).`,
+            fingerprint: `k8s-nf-${nf.id}-${nf.status}`,
+          });
+          createdAlerts.push(alert);
+
+          if (
+            config.autoRecoveryEnabled &&
+            nf.restartable &&
+            getCooldownRemainingSec(nf.id) === 0
+          ) {
+            triggerControlledRestart(nf.id, `Auto-recovery triggered by ${nf.status}`).catch(() => {});
+          }
+        } else {
+          repositories.resolveAlertsForNf(nf.name);
+          if (nf.restarts >= 2) {
+            const restartAlert = repositories.createAlert({
+              severity: 'warning',
+              status: 'active',
+              source: 'kubernetes-pod-watcher',
+              target: `${nf.name} (${nf.deployment})`,
+              rule: 'PodRestartCountElevated',
+              message: `Pod ${nf.podName} has restarted ${nf.restarts} times.`,
+              fingerprint: `k8s-restarts-${nf.id}-${nf.restarts}`,
+            });
+            createdAlerts.push(restartAlert);
+          }
+        }
       }
     }
+
+    for (const promAlert of prometheusAlerts) {
+      const alert = repositories.createAlert({
+        severity: promAlert.severity,
+        status: 'active',
+        source: 'prometheus-alertmanager',
+        target: promAlert.target,
+        rule: promAlert.rule,
+        message: promAlert.message,
+        fingerprint: promAlert.fingerprint,
+      });
+      createdAlerts.push(alert);
+    }
+
     return createdAlerts;
   }
 

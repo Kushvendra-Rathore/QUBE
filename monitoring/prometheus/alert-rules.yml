@@ -1,0 +1,67 @@
+groups:
+  - name: qube-5g-core-availability
+    rules:
+      - alert: Open5GSNFDown
+        expr: up{job="open5gs-metrics"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Open5GS NF metrics target unreachable ({{ $labels.instance }})"
+          description: "Prometheus cannot scrape Open5GS NF endpoint {{ $labels.instance }} in namespace 5g-core for 30s."
+
+      - alert: PodNotReady
+        expr: kube_pod_status_ready{namespace="5g-core",condition="true"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "5G pod not ready ({{ $labels.pod }})"
+          description: "Pod {{ $labels.pod }} in namespace 5g-core has been NotReady for 30s."
+
+      - alert: PodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total{namespace="5g-core"}[5m]) >= 2
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Frequent container restarts on {{ $labels.pod }}"
+          description: "Container {{ $labels.container }} in pod {{ $labels.pod }} restarted {{ $value }} times in the last 5m."
+
+  - name: qube-5g-core-resources-and-security
+    rules:
+      - alert: HighContainerCPU
+        expr: sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="5g-core",container!=""}[2m])) > 0.25
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU utilization on {{ $labels.pod }}"
+          description: "Pod {{ $labels.pod }} CPU usage exceeded 250m over 2 minutes."
+
+      - alert: HighContainerMemory
+        expr: sum by (pod) (container_memory_working_set_bytes{namespace="5g-core",container!=""}) / 1048576 > 400
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.pod }}"
+          description: "Pod {{ $labels.pod }} memory working set exceeded 400 MiB."
+
+      - alert: ZeroActiveGNB
+        expr: gnbs == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No active gNB connected to AMF"
+          description: "Open5GS AMF reports 0 connected gNBs for 1 minute."
+
+      - alert: HighUEAuthFailureSpike
+        expr: increase(amf_nas_auth_failures_total[5m]) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Abnormal UE authentication failure spike"
+          description: "More than 5 UE authentication failures detected on AMF within 5 minutes."

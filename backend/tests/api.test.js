@@ -304,4 +304,100 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
       db.close();
     }
   });
+
+  it('syncs Prometheus firing alerts and live resource/traffic telemetry into SQLite and APIs', async () => {
+    const mockK8s = {
+      async checkClusterHealth() {
+        return { connected: true, reason: null };
+      },
+      async getClusterWorkloadSnapshot(perNfMetrics = {}) {
+        return {
+          connected: true,
+          reason: null,
+          networkFunctions: [
+            {
+              id: 'upf',
+              name: 'UPF',
+              fullName: 'User Plane Function',
+              namespace: '5g-core',
+              deployment: 'open5gs-upf',
+              podName: 'open5gs-upf-1',
+              desiredReplicas: 1,
+              readyReplicas: 1,
+              status: 'Running',
+              restarts: 0,
+              cpuPercent: perNfMetrics.upf?.cpuPercent ?? 0,
+              memoryMiB: perNfMetrics.upf?.memoryMiB ?? 0,
+              memoryLimitMiB: 512,
+              restartable: true,
+              cooldownRemainingSec: 0,
+              age: '15m',
+            },
+          ],
+          supportingWorkloads: [],
+        };
+      },
+      async restartNetworkFunctionDeployment() {
+        return {};
+      },
+      async getNetworkFunctionLogs() {
+        return { connected: true, podName: 'open5gs-upf-1', logs: [] };
+      },
+      getKubeConfig() {
+        return null;
+      },
+    };
+
+    const mockProm = {
+      async checkHealth() {
+        return { connected: true };
+      },
+      async getMonitoringSnapshot() {
+        return {
+          connected: true,
+          trafficSupported: true,
+          trafficInterface: 'open5gs-upf pod network',
+          perNfMetrics: { upf: { cpuPercent: 19.5, memoryMiB: 210 } },
+          timeSeries: [{ label: '23:30', cpuAvg: 19.5, memoryMiB: 210, rxMbps: 3.2, txMbps: 8.7 }],
+        };
+      },
+      async getActivePrometheusAlerts() {
+        return [
+          {
+            rule: 'HighUEAuthFailureSpike',
+            severity: 'warning',
+            target: 'open5gs-amf',
+            message: 'More than 5 UE authentication failures detected on AMF within 5 minutes.',
+            fingerprint: 'prom-HighUEAuthFailureSpike-open5gs-amf',
+          },
+        ];
+      },
+    };
+
+    const { app, db, runBackgroundReconcile } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      k8sService: mockK8s,
+      prometheusService: mockProm,
+    });
+
+    try {
+      await runBackgroundReconcile();
+      await runBackgroundReconcile();
+
+      const alertsRes = await request(app).get('/api/alerts').expect(200);
+      assert.equal(alertsRes.body.alerts.length, 1);
+      assert.equal(alertsRes.body.alerts[0].rule, 'HighUEAuthFailureSpike');
+
+      const monRes = await request(app).get('/api/monitoring').expect(200);
+      assert.equal(monRes.body.prometheusConnected, true);
+      assert.equal(monRes.body.trafficSupported, true);
+      assert.equal(monRes.body.timeSeries.length, 1);
+
+      const nfRes = await request(app).get('/api/network-functions').expect(200);
+      assert.equal(nfRes.body.networkFunctions[0].cpuPercent, 19.5);
+      assert.equal(nfRes.body.networkFunctions[0].memoryMiB, 210);
+    } finally {
+      db.close();
+    }
+  });
 });

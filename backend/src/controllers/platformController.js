@@ -30,16 +30,19 @@ export function createPlatformController({
   recoveryService,
 }) {
   async function gatherLiveState() {
-    const [monitoring, clusterSnapshot] = await Promise.all([
+    const [monitoring, clusterSnapshot, promAlerts] = await Promise.all([
       prometheusService.getMonitoringSnapshot(),
       k8sService.getClusterWorkloadSnapshot(),
+      typeof prometheusService.getActivePrometheusAlerts === 'function'
+        ? prometheusService.getActivePrometheusAlerts()
+        : Promise.resolve([]),
     ]);
 
     const workloadWithMetrics = clusterSnapshot.connected
       ? await k8sService.getClusterWorkloadSnapshot(monitoring.perNfMetrics)
       : clusterSnapshot;
 
-    recoveryService.reconcileClusterFailures(workloadWithMetrics);
+    recoveryService.reconcileClusterFailures(workloadWithMetrics, promAlerts);
 
     const networkFunctions = recoveryService.applyCooldownToNetworkFunctions(
       workloadWithMetrics.networkFunctions,
