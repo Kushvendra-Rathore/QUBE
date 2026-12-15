@@ -245,5 +245,6 @@ export function createSimulatedSnapshot() {
         mode: 'simulated-preview',
       },
     ],
+    deployments: [],
   };
 }

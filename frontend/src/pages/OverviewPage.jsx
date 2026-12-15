@@ -1,11 +1,59 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, AlertCircle, Cpu, Radio, RotateCcw, ShieldCheck } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  ArrowRight,
+  Cpu,
+  Radio,
+  RotateCcw,
+  ShieldCheck,
+} from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 
 export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
   const { overview, networkFunctions, ranStatus, alerts, recoveryHistory } = data;
   const activeAlerts = alerts.filter((a) => a.status === 'active');
+
+  const nfById = Object.fromEntries(networkFunctions.map((nf) => [nf.id, nf]));
+  const firstUe = ranStatus?.ues?.[0];
+
+  const topologyNodes = [
+    {
+      key: 'ue',
+      label: 'UE (nr-ue)',
+      meta: firstUe ? `${firstUe.imsi} • ${firstUe.ueIp}` : 'No UE session',
+      status: firstUe?.state === 'MM-REGISTERED' ? 'Running' : 'Unavailable',
+    },
+    {
+      key: 'gnb',
+      label: 'gNB (nr-gnb)',
+      meta: ranStatus?.gnb ? `PLMN ${ranStatus.gnb.plmn} • TAC ${ranStatus.gnb.tac}` : 'Offline',
+      status: ranStatus?.gnb?.ngapStatus === 'Connected' ? 'Running' : 'Unavailable',
+      linkLabel: 'Uu',
+    },
+    {
+      key: 'amf',
+      label: 'AMF',
+      meta: 'NGAP :38412 / SBI',
+      status: nfById.amf?.status || 'Unavailable',
+      linkLabel: 'N2 NGAP',
+    },
+    {
+      key: 'smf',
+      label: 'SMF',
+      meta: 'Session Mgmt / PFCP',
+      status: nfById.smf?.status || 'Unavailable',
+      linkLabel: 'N11 SBI',
+    },
+    {
+      key: 'upf',
+      label: 'UPF',
+      meta: 'ogstun 10.45.0.1/16',
+      status: nfById.upf?.status || 'Unavailable',
+      linkLabel: 'N4 PFCP',
+    },
+  ];
 
   return (
     <>
@@ -71,6 +119,54 @@ export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
         </div>
       </section>
 
+      <section className="card" aria-label="5G Standalone path topology">
+        <div className="section-header">
+          <div>
+            <h2 className="section-title">5G Standalone (SA) Control &amp; User Plane Path</h2>
+            <p className="section-subtitle">
+              End-to-end signal and data path health across UE, gNB, AMF, SMF, and UPF
+            </p>
+          </div>
+          <div className="filter-row">
+            {['nrf', 'ausf', 'udm'].map((id) => (
+              <span key={id} className="badge badge-neutral">
+                {id.toUpperCase()}: {nfById[id]?.status || 'Unavailable'}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="topology-strip">
+          {topologyNodes.map((node, idx) => (
+            <React.Fragment key={node.key}>
+              {idx > 0 && (
+                <div className="topology-arrow" aria-hidden="true">
+                  <span className="mono">{node.linkLabel}</span>
+                  <ArrowRight size={14} />
+                </div>
+              )}
+              <div
+                className={`topology-node ${
+                  node.status === 'Running'
+                    ? 'healthy'
+                    : node.status === 'Unavailable'
+                      ? ''
+                      : 'faulted'
+                }`}
+              >
+                <div className="nf-card-top">
+                  <strong>{node.label}</strong>
+                  <StatusBadge status={node.status} />
+                </div>
+                <div className="mono" style={{ color: '#9fb0c9' }}>
+                  {node.meta}
+                </div>
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+      </section>
+
       <section className="card">
         <div className="section-header">
           <div>
@@ -96,45 +192,72 @@ export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
         </div>
 
         <div className="nf-grid">
-          {networkFunctions.map((nf) => (
-            <div className="nf-card" key={nf.id}>
-              <div className="nf-card-top">
-                <div>
-                  <div className="nf-name">{nf.name}</div>
-                  <div className="nf-role">{nf.fullName}</div>
-                </div>
-                <StatusBadge status={nf.status} />
-              </div>
+          {networkFunctions.map((nf) => {
+            const memLimit = nf.memoryLimitMiB || 512;
+            const memPct = Math.min(100, Math.round((nf.memoryMiB / memLimit) * 100));
+            const cpuPct = Math.min(100, Math.round(nf.cpuPercent));
 
-              <div className="nf-stats">
-                <div>
-                  <span className="nf-stat-label">Pods</span>
-                  <span className="mono">
-                    {nf.readyReplicas}/{nf.desiredReplicas}
-                  </span>
+            return (
+              <div className="nf-card" key={nf.id}>
+                <div className="nf-card-top">
+                  <div>
+                    <div className="nf-name">{nf.name}</div>
+                    <div className="nf-role">{nf.fullName}</div>
+                  </div>
+                  <StatusBadge status={nf.status} />
                 </div>
-                <div>
-                  <span className="nf-stat-label">CPU</span>
-                  <span className="mono">{nf.cpuPercent}%</span>
-                </div>
-                <div>
-                  <span className="nf-stat-label">Memory</span>
-                  <span className="mono">{nf.memoryMiB} MiB</span>
-                </div>
-              </div>
 
-              {nf.status !== 'Running' && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => onRestartNf(nf.id, `Recover ${nf.name} from ${nf.status}`)}
-                >
-                  <RotateCcw size={13} />
-                  Recover {nf.name}
-                </button>
-              )}
-            </div>
-          ))}
+                <div className="nf-stats">
+                  <div>
+                    <span className="nf-stat-label">Pods</span>
+                    <span className="mono">
+                      {nf.readyReplicas}/{nf.desiredReplicas}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="nf-stat-label">CPU</span>
+                    <span className="mono">{nf.cpuPercent}%</span>
+                  </div>
+                  <div>
+                    <span className="nf-stat-label">Memory</span>
+                    <span className="mono">{nf.memoryMiB} MiB</span>
+                  </div>
+                </div>
+
+                <div className="meter-stack" aria-hidden="true">
+                  <div className="meter-track">
+                    <div
+                      className="meter-fill"
+                      style={{
+                        width: `${cpuPct}%`,
+                        background: nf.status === 'Running' ? '#3b82f6' : '#ef4444',
+                      }}
+                    />
+                  </div>
+                  <div className="meter-track">
+                    <div
+                      className="meter-fill"
+                      style={{
+                        width: `${memPct}%`,
+                        background: '#06b6d4',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {nf.status !== 'Running' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => onRestartNf(nf.id, `Recover ${nf.name} from ${nf.status}`)}
+                  >
+                    <RotateCcw size={13} />
+                    Recover {nf.name}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 

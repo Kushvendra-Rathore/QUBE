@@ -23,6 +23,7 @@ describe('QUBE 5G Dashboard', () => {
     });
 
     expect(screen.getByText(/5G Network Status/i)).toBeInTheDocument();
+    expect(screen.getByText(/5G Standalone \(SA\) Control & User Plane Path/i)).toBeInTheDocument();
     expect(screen.getAllByText(/^AMF$/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/^SMF$/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/^UPF$/i).length).toBeGreaterThan(0);
@@ -36,8 +37,13 @@ describe('QUBE 5G Dashboard', () => {
       await screen.findByText(/5G Core Network Functions & Kubernetes Pods/i),
     ).toBeInTheDocument();
 
+    const searchInput = screen.getByLabelText(/Search network functions/i);
+    fireEvent.change(searchInput, { target: { value: 'upf' } });
+    expect(screen.getByText('open5gs-upf')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('link', { name: /Monitoring/i }));
-    expect(await screen.findByText(/CPU & Memory Trend/i)).toBeInTheDocument();
+    expect(await screen.findByText(/CPU Utilization Trend/i)).toBeInTheDocument();
+    expect(screen.getByText(/Memory Working Set Trend/i)).toBeInTheDocument();
     expect(screen.getByText(/User Plane Network Traffic/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /Alerts/i }));
@@ -45,6 +51,7 @@ describe('QUBE 5G Dashboard', () => {
 
     fireEvent.click(screen.getByRole('link', { name: /Recovery History/i }));
     expect(await screen.findByText(/Controlled Fault Recovery Console/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Export Evaluation JSON/i })).toBeInTheDocument();
   });
 
   it('executes a preview controlled recovery and appends to Recovery History', async () => {

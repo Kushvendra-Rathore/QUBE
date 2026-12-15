@@ -1,16 +1,37 @@
 import React, { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 
 export function RecoveryHistoryPage({ data, onRestartNf }) {
   const [selectedNf, setSelectedNf] = useState('upf');
   const [reason, setReason] = useState('Controlled fault recovery check');
-  const { overview, networkFunctions, recoveryHistory, evaluation } = data;
+  const { overview, networkFunctions, recoveryHistory, evaluation, deployments = [] } = data;
   const nfBreakdown = Object.entries(evaluation?.byNetworkFunction || {});
 
   const handleManualRecovery = (e) => {
     e.preventDefault();
     onRestartNf(selectedNf, reason);
+  };
+
+  const handleExportReport = () => {
+    const report = {
+      exportedAt: new Date().toISOString(),
+      dataSource: data.dataSource,
+      isSimulated: data.isSimulated,
+      clusterConnected: data.clusterConnected,
+      prometheusConnected: data.prometheusConnected,
+      overview,
+      evaluation,
+      recoveryHistory,
+      deployments,
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `qube-5g-evaluation-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -49,6 +70,10 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
               Whitelisted rollout restarts with cooldown protection (no raw shell access in browser)
             </p>
           </div>
+          <button type="button" className="btn" onClick={handleExportReport}>
+            <Download size={13} />
+            Export Evaluation JSON
+          </button>
         </div>
 
         <form className="filter-row" onSubmit={handleManualRecovery}>
@@ -180,6 +205,50 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
           </table>
         </div>
       </section>
+
+      {deployments.length > 0 && (
+        <section className="card">
+          <div className="section-header">
+            <div>
+              <h2 className="section-title">Deployment Audit Log</h2>
+              <p className="section-subtitle">
+                Tracked in SQLite (<span className="mono">deployment_history</span>)
+              </p>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Component</th>
+                  <th>Namespace</th>
+                  <th>Action</th>
+                  <th>Status</th>
+                  <th>Mode</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deployments.map((dep) => (
+                  <tr key={dep.id}>
+                    <td className="mono">{dep.id}</td>
+                    <td className="mono">{dep.component}</td>
+                    <td className="mono">{dep.namespace}</td>
+                    <td>{dep.action}</td>
+                    <td>
+                      <StatusBadge status={dep.status} />
+                    </td>
+                    <td>
+                      <span className="badge badge-neutral">{dep.mode}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </>
   );
 }

@@ -4,13 +4,21 @@ import { StatusBadge } from '../components/StatusBadge';
 
 export function NetworkFunctionsPage({ data, onRestartNf, onLoadLogs }) {
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [logPanel, setLogPanel] = useState(null);
   const { networkFunctions, supportingWorkloads, ranStatus } = data;
 
+  const query = search.trim().toLowerCase();
   const filteredNfs = networkFunctions.filter((nf) => {
-    if (filter === 'unhealthy') return nf.status !== 'Running';
-    if (filter === 'key') return ['amf', 'smf', 'upf'].includes(nf.id);
-    return true;
+    if (filter === 'unhealthy' && nf.status === 'Running') return false;
+    if (filter === 'key' && !['amf', 'smf', 'upf'].includes(nf.id)) return false;
+    if (!query) return true;
+    return (
+      nf.name.toLowerCase().includes(query) ||
+      nf.fullName.toLowerCase().includes(query) ||
+      nf.deployment.toLowerCase().includes(query) ||
+      nf.podName.toLowerCase().includes(query)
+    );
   });
 
   const handleViewLogs = async (nf) => {
@@ -37,11 +45,17 @@ export function NetworkFunctionsPage({ data, onRestartNf, onLoadLogs }) {
             </p>
           </div>
           <div className="filter-row">
-            <label htmlFor="nf-filter" className="section-subtitle">
-              Filter:
-            </label>
+            <input
+              type="search"
+              aria-label="Search network functions"
+              className="select-input"
+              placeholder="Search NF, deployment, or pod..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
             <select
               id="nf-filter"
+              aria-label="Filter network functions"
               className="select-input"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -67,53 +81,59 @@ export function NetworkFunctionsPage({ data, onRestartNf, onLoadLogs }) {
               </tr>
             </thead>
             <tbody>
-              {filteredNfs.map((nf) => (
-                <tr key={nf.id}>
-                  <td>
-                    <strong>{nf.name}</strong>
-                    <div className="section-subtitle">{nf.fullName}</div>
-                  </td>
-                  <td>
-                    <div className="mono">{nf.deployment}</div>
-                    <div className="mono" style={{ color: '#70829d' }}>
-                      {nf.podName}
-                    </div>
-                  </td>
-                  <td className="mono">
-                    {nf.readyReplicas}/{nf.desiredReplicas}
-                  </td>
-                  <td>
-                    <StatusBadge status={nf.status} />
-                  </td>
-                  <td className="mono">{nf.restarts}</td>
-                  <td className="mono">
-                    {nf.cpuPercent}% / {nf.memoryMiB} MiB
-                  </td>
-                  <td>
-                    <div className="filter-row">
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() =>
-                          onRestartNf(nf.id, `Operator restart from Network Functions page`)
-                        }
-                        disabled={!nf.restartable}
-                      >
-                        <RotateCcw size={13} />
-                        {nf.cooldownRemainingSec > 0 ? `Cooldown (${nf.cooldownRemainingSec}s)` : 'Restart'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => handleViewLogs(nf)}
-                      >
-                        <FileText size={13} />
-                        Logs
-                      </button>
-                    </div>
+              {filteredNfs.length === 0 ? (
+                <tr>
+                  <td colSpan="7" style={{ textAlign: 'center', color: '#9fb0c9' }}>
+                    No network functions match the current filter.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredNfs.map((nf) => (
+                  <tr key={nf.id}>
+                    <td>
+                      <strong>{nf.name}</strong>
+                      <div className="section-subtitle">{nf.fullName}</div>
+                    </td>
+                    <td>
+                      <div className="mono">{nf.deployment}</div>
+                      <div className="mono" style={{ color: '#70829d' }}>
+                        {nf.podName}
+                      </div>
+                    </td>
+                    <td className="mono">
+                      {nf.readyReplicas}/{nf.desiredReplicas}
+                    </td>
+                    <td>
+                      <StatusBadge status={nf.status} />
+                    </td>
+                    <td className="mono">{nf.restarts}</td>
+                    <td className="mono">
+                      {nf.cpuPercent}% / {nf.memoryMiB} MiB
+                    </td>
+                    <td>
+                      <div className="filter-row">
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() =>
+                            onRestartNf(nf.id, `Operator restart from Network Functions page`)
+                          }
+                          disabled={!nf.restartable}
+                        >
+                          <RotateCcw size={13} />
+                          {nf.cooldownRemainingSec > 0
+                            ? `Cooldown (${nf.cooldownRemainingSec}s)`
+                            : 'Restart'}
+                        </button>
+                        <button type="button" className="btn" onClick={() => handleViewLogs(nf)}>
+                          <FileText size={13} />
+                          Logs
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

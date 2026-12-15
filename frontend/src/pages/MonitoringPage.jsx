@@ -70,13 +70,23 @@ export function MonitoringPage({ data }) {
 
       <section className="grid-2">
         <TimeSeriesChart
-          title="CPU & Memory Trend"
-          subtitle="Cluster-level 5G Core CPU (%) and total memory (MiB)"
+          title="CPU Utilization Trend"
+          subtitle="Cluster-level 5G Core average CPU (%)"
           data={seriesData}
           unit="%"
           series={[{ key: 'cpuAvg', label: 'Average CPU (%)', color: '#3b82f6' }]}
         />
 
+        <TimeSeriesChart
+          title="Memory Working Set Trend"
+          subtitle="Total 5G Core container memory footprint (MiB)"
+          data={seriesData}
+          unit="MiB"
+          series={[{ key: 'memoryMiB', label: 'Total Memory (MiB)', color: '#a855f7' }]}
+        />
+      </section>
+
+      <section className="card">
         <TimeSeriesChart
           title="User Plane Network Traffic"
           subtitle={`Rx / Tx throughput on ${monitoring?.trafficInterface || 'ogstun'}`}

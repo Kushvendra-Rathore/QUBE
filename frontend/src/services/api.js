@@ -38,7 +38,7 @@ async function requestJson(path, options = {}) {
  */
 export async function fetchPlatformSnapshot() {
   try {
-    const [health, dashboard, networkFunctions, monitoring, alerts, recovery] =
+    const [health, dashboard, networkFunctions, monitoring, alerts, recovery, deployments] =
       await Promise.all([
         requestJson('/health'),
         requestJson('/dashboard'),
@@ -46,6 +46,7 @@ export async function fetchPlatformSnapshot() {
         requestJson('/monitoring'),
         requestJson('/alerts'),
         requestJson('/recovery/history'),
+        requestJson('/deployments').catch(() => ({ history: [] })),
       ]);
 
     return {
@@ -66,6 +67,7 @@ export async function fetchPlatformSnapshot() {
         alerts: alerts.alerts || [],
         recoveryHistory: recovery.history || [],
         evaluation: recovery.evaluation || null,
+        deployments: deployments.history || [],
       },
     };
   } catch (error) {
