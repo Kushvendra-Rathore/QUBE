@@ -1,0 +1,226 @@
+import { useCallback, useEffect, useState } from 'react';
+import { createSimulatedSnapshot } from '../data/mockTelemetry';
+import {
+  fetchPlatformSnapshot,
+  triggerControlledRestart,
+  updateAlertStatus,
+} from '../services/api';
+
+function recalculateOverview(snapshot) {
+  const nfs = snapshot.networkFunctions;
+  const activeNfs = nfs.filter((nf) => nf.status === 'Running').length;
+  const readyPods =
+    nfs.reduce((sum, nf) => sum + nf.readyReplicas, 0) +
+    snapshot.supportingWorkloads.reduce((sum, w) => sum + w.readyReplicas, 0);
+  const totalPods =
+    nfs.reduce((sum, nf) => sum + nf.desiredReplicas, 0) +
+    snapshot.supportingWorkloads.reduce((sum, w) => sum + w.desiredReplicas, 0);
+  const activeAlertsCount = snapshot.alerts.filter((a) => a.status === 'active').length;
+  const succeededRecoveries = snapshot.recoveryHistory.filter((r) => r.outcome === 'Succeeded');
+  const mttrSeconds = succeededRecoveries.length
+    ? Math.round(
+        succeededRecoveries.reduce((sum, r) => sum + (r.durationSeconds || 0), 0) /
+          succeededRecoveries.length,
+      )
+    : 0;
+  const healthScore = Math.round((activeNfs / Math.max(nfs.length, 1)) * 100);
+
+  return {
+    ...snapshot.overview,
+    networkStatus: activeNfs === nfs.length ? 'Healthy' : activeNfs >= 4 ? 'Degraded' : 'Critical',
+    coreHealthScore: healthScore,
+    activeNetworkFunctions: activeNfs,
+    totalNetworkFunctions: nfs.length,
+    readyPods,
+    totalPods,
+    activeAlertsCount,
+    mttrSeconds,
+    recoverySuccessRate: snapshot.recoveryHistory.length
+      ? Math.round((succeededRecoveries.length / snapshot.recoveryHistory.length) * 100)
+      : 100,
+  };
+}
+
+export function usePlatformData() {
+  const [data, setData] = useState(() => createSimulatedSnapshot());
+  const [loading, setLoading] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    const result = await fetchPlatformSnapshot();
+    if (result.ok) {
+      setData(result.data);
+    } else {
+      setData((prev) => ({
+        ...(prev.backendConnected ? createSimulatedSnapshot() : prev),
+        backendConnected: false,
+        lastUpdated: new Date().toISOString(),
+      }));
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!autoRefresh) return undefined;
+    const id = setInterval(refresh, 10_000);
+    return () => clearInterval(id);
+  }, [autoRefresh, refresh]);
+
+  const restartNetworkFunction = useCallback(
+    async (nfId, reason = 'Controlled NF restart') => {
+      if (data.backendConnected) {
+        try {
+          const response = await triggerControlledRestart(nfId, reason);
+          setFeedback(response.message || `Triggered restart for ${nfId.toUpperCase()}.`);
+          await refresh();
+          return;
+        } catch (error) {
+          setFeedback(`Restart failed: ${error.message}`);
+          return;
+        }
+      }
+
+      // Phase 2 preview-only local state update (clearly labeled as simulated)
+      setData((prev) => {
+        const target = prev.networkFunctions.find((nf) => nf.id === nfId);
+        if (!target) return prev;
+
+        const updatedNfs = prev.networkFunctions.map((nf) =>
+          nf.id === nfId
+            ? {
+                ...nf,
+                status: 'Running',
+                readyReplicas: nf.desiredReplicas,
+                restarts: nf.restarts + 1,
+                cpuPercent: Math.max(nf.cpuPercent, 12.4),
+                cooldownRemainingSec: 120,
+              }
+            : nf,
+        );
+
+        const updatedAlerts = prev.alerts.map((alert) =>
+          alert.target.toLowerCase().includes(nfId.toLowerCase()) && alert.status === 'active'
+            ? { ...alert, status: 'resolved' }
+            : alert,
+        );
+
+        const newRecovery = {
+          id: `REC-${203 + prev.recoveryHistory.length}`,
+          targetNf: target.name,
+          deployment: target.deployment,
+          trigger: reason,
+          action: `Simulated rollout restart (${target.deployment})`,
+          startedAt: new Date().toISOString(),
+          durationSeconds: 18,
+          outcome: 'Succeeded',
+          mode: 'simulated-preview',
+        };
+
+        const next = {
+          ...prev,
+          lastUpdated: new Date().toISOString(),
+          networkFunctions: updatedNfs,
+          alerts: updatedAlerts,
+          recoveryHistory: [newRecovery, ...prev.recoveryHistory],
+        };
+        return { ...next, overview: recalculateOverview(next) };
+      });
+
+      setFeedback(
+        `Preview mode: simulated controlled restart for ${nfId.toUpperCase()} (not persisted to SQLite/Kubernetes yet).`,
+      );
+    },
+    [data.backendConnected, refresh],
+  );
+
+  const simulatePreviewFailure = useCallback(
+    (nfId = 'upf') => {
+      if (data.backendConnected) {
+        setFeedback('Preview fault injection is disabled while connected to the backend.');
+        return;
+      }
+
+      setData((prev) => {
+        const target = prev.networkFunctions.find((nf) => nf.id === nfId);
+        if (!target) return prev;
+
+        const updatedNfs = prev.networkFunctions.map((nf) =>
+          nf.id === nfId
+            ? {
+                ...nf,
+                status: 'CrashLoopBackOff',
+                readyReplicas: 0,
+                restarts: nf.restarts + 1,
+              }
+            : nf,
+        );
+
+        const newAlert = {
+          id: `ALT-${Math.floor(1010 + prev.alerts.length)}`,
+          severity: 'critical',
+          status: 'active',
+          source: 'preview-fault-simulator',
+          target: `${target.name} (${target.deployment})`,
+          rule: 'PodCrashLoopBackOff',
+          message: `Simulated pod failure injected on ${target.podName} for UI recovery testing.`,
+          createdAt: new Date().toISOString(),
+        };
+
+        const next = {
+          ...prev,
+          lastUpdated: new Date().toISOString(),
+          networkFunctions: updatedNfs,
+          alerts: [newAlert, ...prev.alerts],
+        };
+        return { ...next, overview: recalculateOverview(next) };
+      });
+      setFeedback(`Preview mode: injected simulated failure on ${nfId.toUpperCase()}.`);
+    },
+    [data.backendConnected],
+  );
+
+  const handleAlertAction = useCallback(
+    async (alertId, action) => {
+      if (data.backendConnected) {
+        try {
+          await updateAlertStatus(alertId, action);
+          await refresh();
+          return;
+        } catch (error) {
+          setFeedback(`Alert update failed: ${error.message}`);
+          return;
+        }
+      }
+
+      const nextStatus = action === 'acknowledge' ? 'acknowledged' : 'resolved';
+      setData((prev) => {
+        const next = {
+          ...prev,
+          alerts: prev.alerts.map((a) => (a.id === alertId ? { ...a, status: nextStatus } : a)),
+        };
+        return { ...next, overview: recalculateOverview(next) };
+      });
+      setFeedback(`Preview mode: alert ${alertId} marked ${nextStatus}.`);
+    },
+    [data.backendConnected, refresh],
+  );
+
+  return {
+    data,
+    loading,
+    autoRefresh,
+    setAutoRefresh,
+    feedback,
+    clearFeedback: () => setFeedback(null),
+    refresh,
+    restartNetworkFunction,
+    simulatePreviewFailure,
+    handleAlertAction,
+  };
+}

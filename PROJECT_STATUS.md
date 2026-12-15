@@ -2,7 +2,7 @@
 
 **Project:** Cloud-Native 5G Core Deployment, Monitoring and Fault Recovery Platform  
 **Last Updated:** 2026-12-15  
-**Current Phase:** Phase 1 Complete (Awaiting Approval for Phase 2)
+**Current Phase:** Phase 2 Complete (Awaiting Approval for Phase 3)
 
 ---
 
@@ -11,7 +11,7 @@
 | Phase | Description | Status | Notes |
 |---|---|---|---|
 | **Phase 1** | Initialize project structure and Git | Completed | Modular folder structure created (`frontend/`, `backend/`, `infrastructure/`, `monitoring/`, `scripts/`, `docs/`), Git connected to `origin/main`. |
-| **Phase 2** | React + Vite dashboard | Pending | Overview, Network Functions, Monitoring, Alerts, Recovery History pages. |
+| **Phase 2** | React + Vite dashboard | Completed | Built 5 pages (Overview, Network Functions, Monitoring, Alerts, Recovery History), explicit simulated-mode banner, REST client (`/api/*`), Vitest (`4/4` passing), and `vite build` verified. |
 | **Phase 3** | Node.js + Express backend & SQLite | Pending | REST APIs, SQLite schema, honest status/telemetry endpoints, controlled recovery endpoints. |
 | **Phase 4** | Docker, Minikube, Open5GS & UERANSIM | Pending | Requires BIOS virtualization (`VT-x`/`AMD-V`), Ubuntu WSL2, Docker, Minikube, `kubectl`, and SCTP/TUN verification. |
 | **Phase 5** | Prometheus, Grafana, failure detection & recovery | Pending | Metrics integration, alert rules, pod failure detection, controlled restarts, SQLite history. |

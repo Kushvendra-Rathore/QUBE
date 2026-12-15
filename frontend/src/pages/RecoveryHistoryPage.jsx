@@ -1,0 +1,137 @@
+import React, { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { StatusBadge } from '../components/StatusBadge';
+
+export function RecoveryHistoryPage({ data, onRestartNf }) {
+  const [selectedNf, setSelectedNf] = useState('upf');
+  const [reason, setReason] = useState('Controlled fault recovery check');
+  const { overview, networkFunctions, recoveryHistory } = data;
+
+  const handleManualRecovery = (e) => {
+    e.preventDefault();
+    onRestartNf(selectedNf, reason);
+  };
+
+  return (
+    <>
+      <section className="kpi-grid">
+        <div className="card kpi-card">
+          <div className="kpi-header">
+            <span>Mean Time to Recovery (MTTR)</span>
+          </div>
+          <div className="kpi-value">{overview.mttrSeconds}s</div>
+          <div className="kpi-meta">Average recovery completion time</div>
+        </div>
+
+        <div className="card kpi-card">
+          <div className="kpi-header">
+            <span>Recovery Success Rate</span>
+          </div>
+          <div className="kpi-value">{overview.recoverySuccessRate}%</div>
+          <div className="kpi-meta">Across {recoveryHistory.length} recorded actions</div>
+        </div>
+
+        <div className="card kpi-card">
+          <div className="kpi-header">
+            <span>Service Availability</span>
+          </div>
+          <div className="kpi-value">{overview.availabilityPercent}%</div>
+          <div className="kpi-meta">Calculated over evaluation window</div>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="section-header">
+          <div>
+            <h2 className="section-title">Controlled Fault Recovery Console</h2>
+            <p className="section-subtitle">
+              Whitelisted rollout restarts with cooldown protection (no raw shell access in browser)
+            </p>
+          </div>
+        </div>
+
+        <form className="filter-row" onSubmit={handleManualRecovery}>
+          <select
+            aria-label="Target Network Function"
+            className="select-input"
+            value={selectedNf}
+            onChange={(e) => setSelectedNf(e.target.value)}
+          >
+            {networkFunctions.map((nf) => (
+              <option key={nf.id} value={nf.id}>
+                {nf.name} ({nf.status})
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="text"
+            aria-label="Recovery reason"
+            className="select-input"
+            style={{ minWidth: 260 }}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason for restart"
+          />
+
+          <button type="submit" className="btn btn-primary">
+            <RotateCcw size={13} />
+            Execute Controlled Restart
+          </button>
+        </form>
+      </section>
+
+      <section className="card">
+        <div className="section-header">
+          <div>
+            <h2 className="section-title">Recovery History Log</h2>
+            <p className="section-subtitle">
+              Stored in SQLite (<span className="mono">recovery_events</span>) once Phase 3 backend
+              is connected
+            </p>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Event ID</th>
+                <th>Target NF</th>
+                <th>Trigger</th>
+                <th>Action</th>
+                <th>Duration</th>
+                <th>Outcome</th>
+                <th>Mode</th>
+                <th>Started At</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recoveryHistory.map((item) => (
+                <tr key={item.id}>
+                  <td className="mono">{item.id}</td>
+                  <td>
+                    <strong>{item.targetNf}</strong>
+                    <div className="mono" style={{ color: '#70829d' }}>
+                      {item.deployment}
+                    </div>
+                  </td>
+                  <td>{item.trigger}</td>
+                  <td className="mono">{item.action}</td>
+                  <td className="mono">{item.durationSeconds}s</td>
+                  <td>
+                    <StatusBadge status={item.outcome} />
+                  </td>
+                  <td>
+                    <span className="badge badge-neutral">{item.mode}</span>
+                  </td>
+                  <td className="mono">{new Date(item.startedAt).toLocaleTimeString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}

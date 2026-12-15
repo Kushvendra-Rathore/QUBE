@@ -1,0 +1,155 @@
+import React from 'react';
+
+/**
+ * Lightweight responsive SVG line chart for CPU, memory, and throughput time-series.
+ */
+export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
+  const width = 520;
+  const height = 180;
+  const padX = 36;
+  const padY = 20;
+  const plotW = width - padX * 2;
+  const plotH = height - padY * 2;
+
+  const allValues = series.flatMap((s) => data.map((point) => Number(point[s.key] || 0)));
+  const maxVal = Math.max(...allValues, 1);
+
+  const buildPath = (key) =>
+    data
+      .map((point, index) => {
+        const x = padX + (data.length <= 1 ? 0 : (index / (data.length - 1)) * plotW);
+        const y = padY + plotH - (Number(point[key] || 0) / maxVal) * plotH;
+        return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
+
+  return (
+    <div className="chart-box">
+      <div className="section-header" style={{ marginBottom: 8 }}>
+        <div>
+          <h3 className="section-title">{title}</h3>
+          {subtitle && <p className="section-subtitle">{subtitle}</p>}
+        </div>
+        <span className="badge badge-neutral">Peak: {maxVal.toFixed(1)} {unit}</span>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        height="180"
+        role="img"
+        aria-label={title}
+      >
+        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+          const y = padY + plotH - ratio * plotH;
+          return (
+            <g key={ratio}>
+              <line
+                x1={padX}
+                y1={y}
+                x2={width - padX}
+                y2={y}
+                stroke="#24324a"
+                strokeDasharray="3 3"
+              />
+              <text x={4} y={y + 4} fill="#70829d" fontSize="10">
+                {(maxVal * ratio).toFixed(0)}
+              </text>
+            </g>
+          );
+        })}
+
+        {series.map((s) => (
+          <path
+            key={s.key}
+            d={buildPath(s.key)}
+            fill="none"
+            stroke={s.color}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+
+        {data.map((point, index) => {
+          const x = padX + (data.length <= 1 ? 0 : (index / (data.length - 1)) * plotW);
+          return (
+            <text
+              key={`${point.label}-${index}`}
+              x={x}
+              y={height - 4}
+              textAnchor="middle"
+              fill="#70829d"
+              fontSize="10"
+            >
+              {point.label}
+            </text>
+          );
+        })}
+      </svg>
+
+      <div className="chart-legend">
+        {series.map((s) => (
+          <span className="legend-item" key={s.key}>
+            <span className="legend-swatch" style={{ backgroundColor: s.color }} />
+            {s.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Simple horizontal bar chart for per-NF CPU or Memory comparison.
+ */
+export function BarComparisonChart({ title, items, valueKey, maxValue, unit, color = '#3b82f6' }) {
+  return (
+    <div className="chart-box">
+      <div className="section-header" style={{ marginBottom: 10 }}>
+        <h3 className="section-title">{title}</h3>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {items.map((item) => {
+          const val = Number(item[valueKey] || 0);
+          const max = maxValue || Math.max(...items.map((i) => Number(i[valueKey] || 0)), 1);
+          const pct = Math.min(100, Math.round((val / max) * 100));
+          return (
+            <div key={item.id}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 12,
+                  marginBottom: 4,
+                }}
+              >
+                <span>{item.name}</span>
+                <span className="mono">
+                  {val} {unit}
+                </span>
+              </div>
+              <div
+                style={{
+                  height: 8,
+                  borderRadius: 999,
+                  background: '#0b111b',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${pct}%`,
+                    height: '100%',
+                    background: item.status === 'Running' ? color : '#ef4444',
+                    borderRadius: 999,
+                  }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
