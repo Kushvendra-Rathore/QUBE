@@ -46,3 +46,6 @@ amf:
   network_name:
     full: QUBE-5G
   amf_name: open5gs-amf0
+  time:
+    t3512:
+      value: 540
