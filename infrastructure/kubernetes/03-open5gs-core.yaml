@@ -355,6 +355,8 @@ metadata:
     app: open5gs-amf
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: open5gs-amf
@@ -425,6 +427,8 @@ metadata:
     app: open5gs-smf
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: open5gs-smf
@@ -433,6 +437,14 @@ spec:
       labels:
         app: open5gs-smf
     spec:
+      initContainers:
+        - name: wait-for-upf
+          image: qube-open5gs:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - "until getent hosts open5gs-upf >/dev/null 2>&1; do echo 'Waiting for open5gs-upf...'; sleep 2; done"
       containers:
         - name: smf
           image: qube-open5gs:latest
@@ -503,6 +515,8 @@ metadata:
     app: open5gs-upf
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: open5gs-upf

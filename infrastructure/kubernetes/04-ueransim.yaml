@@ -7,6 +7,8 @@ metadata:
     app: ueransim-gnb
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: ueransim-gnb
@@ -68,6 +70,8 @@ metadata:
     app: ueransim-ue
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: ueransim-ue
