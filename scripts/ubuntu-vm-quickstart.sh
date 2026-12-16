@@ -24,8 +24,10 @@ fi
 lsmod | grep sctp
 
 echo "[2/7] Installing base tools, Docker, kubectl, minikube, and Node.js 22 if missing..."
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl git gnupg build-essential
+if ! command -v curl >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1 || ! command -v gcc >/dev/null 2>&1; then
+  sudo apt-get update
+  sudo apt-get install -y ca-certificates curl git gnupg build-essential
+fi
 
 if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sudo sh
