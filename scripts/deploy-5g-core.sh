@@ -33,7 +33,7 @@ kubectl wait --for=condition=complete job/open5gs-subscriber-seed -n "${NAMESPAC
 
 echo "[4/6] Deploying Open5GS 5G Core NFs..."
 kubectl apply -f "${K8S_DIR}/03-open5gs-core.yaml"
-for deploy in open5gs-nrf open5gs-udr open5gs-udm open5gs-ausf open5gs-pcf open5gs-amf open5gs-smf open5gs-upf; do
+for deploy in open5gs-nrf open5gs-udr open5gs-udm open5gs-ausf open5gs-pcf open5gs-bsf open5gs-amf open5gs-smf open5gs-upf; do
   kubectl rollout status "deployment/${deploy}" -n "${NAMESPACE}" --timeout=180s
 done
 

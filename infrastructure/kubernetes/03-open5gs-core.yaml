@@ -291,6 +291,64 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: open5gs-bsf
+  namespace: 5g-core
+  labels:
+    app: open5gs-bsf
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: open5gs-bsf
+  template:
+    metadata:
+      labels:
+        app: open5gs-bsf
+    spec:
+      containers:
+        - name: bsf
+          image: qube-open5gs:latest
+          imagePullPolicy: IfNotPresent
+          command: ["open5gs-bsfd", "-c", "/etc/open5gs/bsf.yaml"]
+          ports:
+            - containerPort: 7777
+              name: sbi
+          readinessProbe:
+            tcpSocket:
+              port: 7777
+            initialDelaySeconds: 4
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - name: open5gs-configs
+              mountPath: /etc/open5gs
+      volumes:
+        - name: open5gs-configs
+          configMap:
+            name: open5gs-configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: open5gs-bsf
+  namespace: 5g-core
+spec:
+  selector:
+    app: open5gs-bsf
+  ports:
+    - name: sbi
+      port: 7777
+      targetPort: 7777
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: open5gs-amf
   namespace: 5g-core
   labels:
