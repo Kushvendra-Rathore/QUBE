@@ -30,6 +30,7 @@ minikube status >/dev/null 2>&1 || \
   minikube start --driver=docker --cpus="${MINIKUBE_CPUS}" --memory="${MINIKUBE_MEMORY}" --disk-size=30g
 
 echo "[3/5] Verifying Kubernetes node readiness..."
+kubectl wait --for=condition=Ready node/minikube --timeout=120s
 kubectl get nodes
 
 echo "[4/5] Verifying /dev/net/tun and Linux SCTP inside Minikube node..."
@@ -40,9 +41,10 @@ if ! minikube ssh -- "sudo modprobe sctp 2>/dev/null || true; test -e /proc/net/
   exit 1
 fi
 
-echo "[5/5] Building qube-open5gs:latest and qube-ueransim:latest inside Minikube..."
-eval "$(minikube docker-env)"
+echo "[5/5] Building qube-open5gs:latest and qube-ueransim:latest and loading into Minikube..."
 docker build -t qube-open5gs:latest -f "${REPO_ROOT}/infrastructure/docker/open5gs.Dockerfile" "${REPO_ROOT}"
 docker build -t qube-ueransim:latest -f "${REPO_ROOT}/infrastructure/docker/ueransim.Dockerfile" "${REPO_ROOT}"
+minikube image load qube-open5gs:latest
+minikube image load qube-ueransim:latest
 
 echo "Minikube + Open5GS/UERANSIM image setup complete."
