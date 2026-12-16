@@ -475,6 +475,7 @@ metadata:
   name: open5gs-smf
   namespace: 5g-core
 spec:
+  clusterIP: None
   selector:
     app: open5gs-smf
   ports:
@@ -569,6 +570,7 @@ metadata:
   name: open5gs-upf
   namespace: 5g-core
 spec:
+  clusterIP: None
   selector:
     app: open5gs-upf
   ports:

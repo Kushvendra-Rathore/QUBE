@@ -32,6 +32,12 @@ kubectl rollout status deployment/open5gs-mongodb -n "${NAMESPACE}" --timeout=12
 kubectl wait --for=condition=complete job/open5gs-subscriber-seed -n "${NAMESPACE}" --timeout=120s
 
 echo "[4/6] Deploying Open5GS 5G Core NFs..."
+for svc in open5gs-smf open5gs-upf; do
+  CUR_CIP=$(kubectl get svc "${svc}" -n "${NAMESPACE}" -o jsonpath='{.spec.clusterIP}' 2>/dev/null || true)
+  if [ -n "${CUR_CIP}" ] && [ "${CUR_CIP}" != "None" ]; then
+    kubectl delete svc "${svc}" -n "${NAMESPACE}" --ignore-not-found
+  fi
+done
 kubectl apply -f "${K8S_DIR}/03-open5gs-core.yaml"
 for deploy in open5gs-nrf open5gs-udr open5gs-udm open5gs-ausf open5gs-pcf open5gs-bsf open5gs-amf open5gs-smf open5gs-upf; do
   kubectl rollout status "deployment/${deploy}" -n "${NAMESPACE}" --timeout=180s
