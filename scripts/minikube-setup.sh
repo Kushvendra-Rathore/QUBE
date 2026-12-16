@@ -15,9 +15,19 @@ for cmd in docker kubectl minikube; do
   fi
 done
 
-echo "[2/5] Starting Minikube (docker driver, 6 CPUs, 8192 MiB RAM)..."
+echo "[2/5] Starting Minikube (docker driver)..."
+TOTAL_RAM_MB=$(free -m | awk '/^Mem:/ {print $2}')
+DEFAULT_CPUS=6
+DEFAULT_MEMORY=8192
+if [ "${TOTAL_RAM_MB}" -lt 10000 ]; then
+  DEFAULT_CPUS=4
+  DEFAULT_MEMORY=5500
+fi
+MINIKUBE_CPUS="${MINIKUBE_CPUS:-$DEFAULT_CPUS}"
+MINIKUBE_MEMORY="${MINIKUBE_MEMORY:-$DEFAULT_MEMORY}"
+echo "Using --cpus=${MINIKUBE_CPUS} --memory=${MINIKUBE_MEMORY} (detected host RAM: ${TOTAL_RAM_MB} MiB)"
 minikube status >/dev/null 2>&1 || \
-  minikube start --driver=docker --cpus=6 --memory=8192 --disk-size=30g
+  minikube start --driver=docker --cpus="${MINIKUBE_CPUS}" --memory="${MINIKUBE_MEMORY}" --disk-size=30g
 
 echo "[3/5] Verifying Kubernetes node readiness..."
 kubectl get nodes
