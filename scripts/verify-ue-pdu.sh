@@ -18,9 +18,24 @@ echo "[1/4] Verifying gNB NGAP status on ${GNB_POD}..."
 kubectl exec -n "${NAMESPACE}" "${GNB_POD}" -- sh -c \
   'GNB_ID=$(nr-cli --dump | head -n 1); echo "gNB ID: ${GNB_ID}"; nr-cli "${GNB_ID}" --exec status'
 
-echo "[2/4] Verifying UE registration and PDU session on ${UE_POD}..."
-kubectl exec -n "${NAMESPACE}" "${UE_POD}" -- sh -c \
-  'UE_ID=$(nr-cli --dump | grep -m1 imsi-); echo "UE ID: ${UE_ID}"; nr-cli "${UE_ID}" --exec status; nr-cli "${UE_ID}" --exec ps-list'
+echo "[2/4] Waiting for UE registration and verifying PDU session on ${UE_POD}..."
+kubectl exec -n "${NAMESPACE}" "${UE_POD}" -- sh -c '
+  UE_ID=""
+  for i in $(seq 1 15); do
+    UE_ID=$(nr-cli --dump 2>/dev/null | grep -m1 imsi- || true)
+    if [ -n "${UE_ID}" ] && ip addr show uesimtun0 >/dev/null 2>&1; then
+      break
+    fi
+    sleep 2
+  done
+  if [ -z "${UE_ID}" ]; then
+    echo "ERROR: Timed out waiting for UE ID in nr-cli --dump"
+    exit 1
+  fi
+  echo "UE ID: ${UE_ID}"
+  nr-cli "${UE_ID}" --exec status
+  nr-cli "${UE_ID}" --exec ps-list
+'
 
 echo "[3/4] Verifying uesimtun0 interface on ${UE_POD}..."
 kubectl exec -n "${NAMESPACE}" "${UE_POD}" -- ip addr show uesimtun0
