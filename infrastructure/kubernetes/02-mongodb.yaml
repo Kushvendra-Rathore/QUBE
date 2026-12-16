@@ -18,12 +18,13 @@ spec:
       containers:
         - name: mongodb
           image: mongo:6.0
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 27017
               name: mongodb
           readinessProbe:
-            exec:
-              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+            tcpSocket:
+              port: 27017
             initialDelaySeconds: 5
             periodSeconds: 5
           resources:
