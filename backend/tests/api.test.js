@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { parseUeCliOutput } from '../src/ran/ranService.js';
 
 function createOfflineStubs() {
   return {
@@ -448,5 +449,30 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
     } finally {
       db.close();
     }
+  });
+
+  it('accurately parses PS-ACTIVE vs PS-ACTIVE-PENDING in UERANSIM CLI output', () => {
+    const active = parseUeCliOutput(`
+      imsi-999700000000001
+      mm-state: MM-REGISTERED/NORMAL-SERVICE
+      PDU Session1:
+        state: PS-ACTIVE
+        address: 10.45.0.3
+    `);
+    assert.equal(active.imsi, 'imsi-999700000000001');
+    assert.equal(active.state, 'MM-REGISTERED');
+    assert.equal(active.pduSessionState, 'ACTIVE');
+    assert.equal(active.ueIp, '10.45.0.3');
+
+    const pending = parseUeCliOutput(`
+      imsi-999700000000001
+      mm-state: MM-REGISTERED/NORMAL-SERVICE
+      PDU Session1:
+        state: PS-ACTIVE-PENDING
+        address: null
+    `);
+    assert.equal(pending.state, 'MM-REGISTERED');
+    assert.equal(pending.pduSessionState, 'PENDING');
+    assert.equal(pending.ueIp, 'Pending');
   });
 });

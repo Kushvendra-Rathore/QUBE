@@ -17,6 +17,19 @@ spec:
       labels:
         app: ueransim-gnb
     spec:
+      initContainers:
+        - name: wait-for-amf
+          image: qube-ueransim:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - bash
+            - -c
+            - |
+              until echo > /dev/tcp/open5gs-amf/7777 2>/dev/null; do
+                echo "Waiting for open5gs-amf..."
+                sleep 2
+              done
+              sleep 3
       containers:
         - name: gnb
           image: qube-ueransim:latest
@@ -80,6 +93,18 @@ spec:
       labels:
         app: ueransim-ue
     spec:
+      initContainers:
+        - name: wait-for-gnb
+          image: qube-ueransim:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - bash
+            - -c
+            - |
+              until getent hosts ueransim-gnb >/dev/null 2>&1; do
+                echo "Waiting for ueransim-gnb..."
+                sleep 2
+              done
       containers:
         - name: ue
           image: qube-ueransim:latest

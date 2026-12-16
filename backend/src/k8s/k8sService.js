@@ -140,7 +140,7 @@ export function createK8sService(config) {
           p.metadata?.labels?.app === nf.deployment ||
           p.metadata?.name?.startsWith(`${nf.deployment}-`),
       );
-      const pod = matchingPods[0];
+      const pod = matchingPods.find((p) => !p.metadata?.deletionTimestamp) || matchingPods[0];
       const metrics = perNfMetrics[nf.id] || {};
 
       return {
@@ -164,11 +164,13 @@ export function createK8sService(config) {
     });
 
     const supportingWorkloads = SUPPORTING_WORKLOADS.map((w) => {
-      const pod = pods.find(
+      const matchingSupporting = pods.filter(
         (p) =>
           p.metadata?.labels?.app === w.deployment ||
           p.metadata?.name?.startsWith(`${w.deployment}`),
       );
+      const pod =
+        matchingSupporting.find((p) => !p.metadata?.deletionTimestamp) || matchingSupporting[0];
       const status = pod ? derivePodStatus(pod) : 'Unavailable';
       return {
         id: w.id,
@@ -253,7 +255,8 @@ export function createK8sService(config) {
       undefined,
       nf.labelSelector,
     );
-    const pod = podsRes.body?.items?.[0];
+    const pods = podsRes.body?.items || [];
+    const pod = pods.find((p) => !p.metadata?.deletionTimestamp) || pods[0];
     if (!pod) {
       return { connected: true, podName: null, logs: [] };
     }

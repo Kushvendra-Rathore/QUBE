@@ -55,6 +55,7 @@ spec:
       containers:
         - name: kube-state-metrics
           image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.13.0
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
               name: http-metrics
@@ -106,6 +107,7 @@ spec:
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1
+          imagePullPolicy: IfNotPresent
           args:
             - "--config.file=/etc/prometheus/prometheus.yml"
             - "--storage.tsdb.path=/prometheus"
@@ -174,6 +176,7 @@ spec:
       containers:
         - name: grafana
           image: grafana/grafana:11.3.0
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
               name: web

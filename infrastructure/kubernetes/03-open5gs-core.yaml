@@ -365,6 +365,21 @@ spec:
       labels:
         app: open5gs-amf
     spec:
+      initContainers:
+        - name: wait-for-core
+          image: qube-open5gs:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - bash
+            - -c
+            - |
+              for svc in open5gs-nrf:7777 open5gs-udr:7777 open5gs-udm:7777 open5gs-ausf:7777 open5gs-pcf:7777 open5gs-bsf:7777 open5gs-smf:7777; do
+                host="${svc%%:*}"; port="${svc##*:}"
+                until echo > "/dev/tcp/${host}/${port}" 2>/dev/null; do
+                  echo "Waiting for ${svc}..."
+                  sleep 2
+                done
+              done
       containers:
         - name: amf
           image: qube-open5gs:latest
@@ -442,9 +457,17 @@ spec:
           image: qube-open5gs:latest
           imagePullPolicy: IfNotPresent
           command:
-            - sh
+            - bash
             - -c
-            - "until getent hosts open5gs-upf >/dev/null 2>&1; do echo 'Waiting for open5gs-upf...'; sleep 2; done"
+            - |
+              until getent hosts open5gs-upf >/dev/null 2>&1 && echo > /dev/tcp/open5gs-upf/9091 2>/dev/null; do
+                echo "Waiting for open5gs-upf..."
+                sleep 2
+              done
+              until echo > /dev/tcp/open5gs-nrf/7777 2>/dev/null && echo > /dev/tcp/open5gs-pcf/7777 2>/dev/null && echo > /dev/tcp/open5gs-bsf/7777 2>/dev/null; do
+                echo "Waiting for NRF/PCF/BSF..."
+                sleep 2
+              done
       containers:
         - name: smf
           image: qube-open5gs:latest

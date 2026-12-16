@@ -82,9 +82,9 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-kubectl port-forward svc/prometheus 9090:9090 -n monitoring >/tmp/qube-prom-pf.log 2>&1 &
+kubectl port-forward --address 0.0.0.0 svc/prometheus 9090:9090 -n monitoring >/tmp/qube-prom-pf.log 2>&1 &
 PIDS+=($!)
-kubectl port-forward svc/grafana 3001:3000 -n monitoring >/tmp/qube-grafana-pf.log 2>&1 &
+kubectl port-forward --address 0.0.0.0 svc/grafana 3001:3000 -n monitoring >/tmp/qube-grafana-pf.log 2>&1 &
 PIDS+=($!)
 
 SIMULATION_MODE=false npm --prefix "${REPO_ROOT}/backend" start >/tmp/qube-backend.log 2>&1 &
@@ -94,7 +94,7 @@ sleep 3
 VM_IP="$(hostname -I | awk '{print $1}')"
 echo "============================================================"
 echo " LIVE 5G Core Dashboard URL: http://${VM_IP}:3000"
-echo " Prometheus: http://localhost:9090 | Grafana: http://localhost:3001"
+echo " Prometheus: http://${VM_IP}:9090 | Grafana: http://${VM_IP}:3001"
 echo " Press Ctrl+C to stop the web dashboard and port-forwards."
 echo "============================================================"
 

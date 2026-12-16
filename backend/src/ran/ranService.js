@@ -2,12 +2,33 @@ import { PassThrough } from 'node:stream';
 import * as k8s from '@kubernetes/client-node';
 
 /**
+ * Parses UERANSIM nr-cli status + ps-list output into structured UE connectivity state.
+ * Distinguishes PS-ACTIVE from PS-ACTIVE-PENDING and checks mm-state explicitly.
+ */
+export function parseUeCliOutput(ueOut = '') {
+  const imsiMatch = ueOut.match(/imsi-\d+/i)?.[0] || 'imsi-999700000000001';
+  const ipMatch = ueOut.match(/address:\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/i)?.[1] || 'Pending';
+  const isMmRegistered = /mm-state:\s*MM-REGISTERED/i.test(ueOut);
+  const isPduActive = /state:\s*PS-ACTIVE(?!-PENDING)\b/i.test(ueOut);
+  const isPduPending = /state:\s*PS-ACTIVE-PENDING\b/i.test(ueOut);
+
+  return {
+    imsi: imsiMatch,
+    state: isMmRegistered ? 'MM-REGISTERED' : 'CHECKING',
+    pduSessionState: isPduActive ? 'ACTIVE' : isPduPending ? 'PENDING' : 'UNVERIFIED',
+    dnn: 'internet',
+    tunInterface: 'uesimtun0',
+    ueIp: ipMatch,
+  };
+}
+
+/**
  * Whitelisted RAN & UE status inspector.
  * Never allows user-supplied shell commands; executes only fixed read-only
  * nr-cli queries when UERANSIM pods are running inside Kubernetes.
  */
 export function createRanService(config, k8sService) {
-  async function execReadOnly(podName, commandArgs) {
+  async function execReadOnly(podName, containerName, commandArgs) {
     const kc = k8sService.getKubeConfig();
     if (!kc) return null;
 
@@ -25,7 +46,7 @@ export function createRanService(config, k8sService) {
         .exec(
           config.k8sNamespace5g,
           podName,
-          undefined,
+          containerName,
           commandArgs,
           stdout,
           stderr,
@@ -79,12 +100,12 @@ export function createRanService(config, k8sService) {
 
     let gnbConnected = true;
     try {
-      const gnbOut = await execReadOnly(gnbWorkload.podName, [
+      const gnbOut = await execReadOnly(gnbWorkload.podName, 'gnb', [
         'sh',
         '-c',
-        'nr-cli --dump | head -n 1 | xargs -r -I{} nr-cli {} --exec status 2>/dev/null || true',
+        'GNB_ID=$(nr-cli --dump 2>/dev/null | head -n 1); [ -n "$GNB_ID" ] && nr-cli "$GNB_ID" --exec status 2>/dev/null || true',
       ]);
-      if (gnbOut && /ngap.*false|disconnected/i.test(gnbOut)) {
+      if (gnbOut && /is-ngap-up:\s*false|disconnected/i.test(gnbOut)) {
         gnbConnected = false;
       }
     } catch {
@@ -94,22 +115,14 @@ export function createRanService(config, k8sService) {
     const ues = [];
     if (ueWorkload && ueWorkload.status === 'Running') {
       try {
-        const ueOut = await execReadOnly(ueWorkload.podName, [
+        const ueOut = await execReadOnly(ueWorkload.podName, 'ue', [
           'sh',
           '-c',
-          'nr-cli --dump | grep -m1 imsi- | xargs -r -I{} nr-cli {} --exec "ps-list" 2>/dev/null || true',
+          'UE_ID=$(nr-cli --dump 2>/dev/null | grep -m1 imsi-); if [ -n "$UE_ID" ]; then echo "$UE_ID"; nr-cli "$UE_ID" --exec status 2>/dev/null; nr-cli "$UE_ID" --exec ps-list 2>/dev/null; fi',
         ]);
-        const imsiMatch = ueOut?.match(/imsi-\d+/i)?.[0] || 'imsi-999700000000001';
-        const ipMatch = ueOut?.match(/address:\s*([0-9.]+)/i)?.[1] || 'Pending';
-        const activeSession = /PS-ACTIVE|ACTIVE/i.test(ueOut || '');
-        ues.push({
-          imsi: imsiMatch,
-          state: activeSession ? 'MM-REGISTERED' : 'CHECKING',
-          pduSessionState: activeSession ? 'ACTIVE' : 'PENDING',
-          dnn: 'internet',
-          tunInterface: 'uesimtun0',
-          ueIp: ipMatch,
-        });
+        if (ueOut) {
+          ues.push(parseUeCliOutput(ueOut));
+        }
       } catch {
         ues.push({
           imsi: 'imsi-999700000000001',
