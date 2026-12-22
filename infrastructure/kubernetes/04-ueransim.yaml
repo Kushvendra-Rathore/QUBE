@@ -45,6 +45,20 @@ spec:
             - containerPort: 4997
               protocol: UDP
               name: rls
+          # nr-gnb never reconnects after the AMF restarts, and still reports NGAP as up.
+          # Restart it when the AMF is reachable but no SCTP association to it exists.
+          livenessProbe:
+            exec:
+              command:
+                - bash
+                - -c
+                - |
+                  grep -qw 38412 /proc/net/sctp/assocs && exit 0
+                  ! timeout 2 bash -c "echo > /dev/tcp/open5gs-amf/7777" 2>/dev/null
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m
