@@ -2,9 +2,9 @@ import { createApp } from './app.js';
 
 const { app, db, config, runBackgroundReconcile } = createApp();
 
-const server = app.listen(config.port, () => {
+const server = app.listen(config.port, config.host, () => {
   console.log(
-    `[qube-backend] Express API listening on http://localhost:${config.port} (SQLite: ${config.sqliteDbPath})`,
+    `[qube-backend] Express API listening on http://${config.host}:${config.port} (SQLite: ${config.sqliteDbPath})`,
   );
 });
 

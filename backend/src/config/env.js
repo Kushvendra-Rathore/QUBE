@@ -99,6 +99,8 @@ export function loadConfig(overrides = {}) {
   const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? 'development';
   return {
     port: Number(overrides.port ?? process.env.PORT ?? 5000),
+    // The API has no login, so only this machine can reach it unless HOST says otherwise.
+    host: overrides.host ?? process.env.HOST ?? '127.0.0.1',
     nodeEnv,
     corsOrigin: overrides.corsOrigin ?? process.env.CORS_ORIGIN ?? 'http://localhost:3000',
     sqliteDbPath,
