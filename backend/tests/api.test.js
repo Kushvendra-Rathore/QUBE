@@ -402,6 +402,49 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
     }
   });
 
+  it('reopens a resolved alert when the same fingerprint fires again', async () => {
+    const stubs = createOfflineStubs();
+    const offline = await stubs.k8sService.getClusterWorkloadSnapshot();
+    const mockK8s = {
+      ...stubs.k8sService,
+      async checkClusterHealth() {
+        return { connected: true, reason: null };
+      },
+      async getClusterWorkloadSnapshot() {
+        return {
+          ...offline,
+          connected: true,
+          reason: null,
+          networkFunctions: offline.networkFunctions.map((nf) => ({
+            ...nf,
+            status: 'Running',
+            restarts: nf.id === 'upf' ? 2 : 0,
+          })),
+        };
+      },
+    };
+
+    const { app, db, runBackgroundReconcile } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      ...stubs,
+      k8sService: mockK8s,
+    });
+
+    try {
+      await runBackgroundReconcile();
+      const first = await request(app).get('/api/alerts').expect(200);
+      await runBackgroundReconcile();
+      const second = await request(app).get('/api/alerts').expect(200);
+
+      assert.equal(second.body.alerts.length, 1);
+      assert.equal(second.body.alerts[0].rule, 'PodRestartCountElevated');
+      assert.equal(second.body.alerts[0].status, 'active');
+      assert.equal(second.body.alerts[0].id, first.body.alerts[0].id);
+    } finally {
+      db.close();
+    }
+  });
+
   it('supports explicit SIMULATION_MODE while keeping clusterConnected=false and isSimulated=true', async () => {
     const stubs = createOfflineStubs();
     const { app, db } = createApp({
