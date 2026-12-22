@@ -56,6 +56,7 @@ export function createPrometheusService(config) {
 
     try {
       const ns = config.k8sNamespace5g;
+      const corePods = `(${CORE_NETWORK_FUNCTIONS.map((nf) => nf.deployment).join('|')})-.*`;
       const [cpuResults, memResults, cpuTrend, memTrend, rxTrend, txTrend] = await Promise.all([
         queryInstant(
           `sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="${ns}",container!=""}[2m])) * 100`,
@@ -64,10 +65,10 @@ export function createPrometheusService(config) {
           `sum by (pod) (container_memory_working_set_bytes{namespace="${ns}",container!=""}) / 1048576`,
         ).catch(() => []),
         queryRange(
-          `avg(rate(container_cpu_usage_seconds_total{namespace="${ns}",pod=~"open5gs-.*",container!=""}[2m])) * 100`,
+          `avg(rate(container_cpu_usage_seconds_total{namespace="${ns}",pod=~"${corePods}",container!=""}[2m])) * 100`,
         ).catch(() => []),
         queryRange(
-          `sum(container_memory_working_set_bytes{namespace="${ns}",pod=~"open5gs-.*",container!=""}) / 1048576`,
+          `sum(container_memory_working_set_bytes{namespace="${ns}",pod=~"${corePods}",container!=""}) / 1048576`,
         ).catch(() => []),
         queryRange(
           `sum(rate(container_network_receive_bytes_total{namespace="${ns}",pod=~"open5gs-upf-.*"}[2m])) * 8 / 1000000`,

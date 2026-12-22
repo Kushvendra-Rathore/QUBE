@@ -6,6 +6,7 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
   const [selectedNf, setSelectedNf] = useState('upf');
   const [reason, setReason] = useState('Controlled fault recovery check');
   const { overview, networkFunctions, recoveryHistory, evaluation, deployments = [] } = data;
+  const hasRecoveries = recoveryHistory.some((r) => ['Succeeded', 'Failed'].includes(r.outcome));
   const nfBreakdown = Object.entries(evaluation?.byNetworkFunction || {});
 
   const handleManualRecovery = (e) => {
@@ -41,7 +42,7 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
           <div className="kpi-header">
             <span>Mean Time to Recovery (MTTR)</span>
           </div>
-          <div className="kpi-value">{overview.mttrSeconds}s</div>
+          <div className="kpi-value">{hasRecoveries ? `${overview.mttrSeconds}s` : '—'}</div>
           <div className="kpi-meta">Average time from restart request to pod ready</div>
         </div>
 
@@ -49,7 +50,9 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
           <div className="kpi-header">
             <span>Recovery Success Rate</span>
           </div>
-          <div className="kpi-value">{overview.recoverySuccessRate}%</div>
+          <div className="kpi-value">
+            {hasRecoveries ? `${overview.recoverySuccessRate}%` : '—'}
+          </div>
           <div className="kpi-meta">Across {recoveryHistory.length} recorded actions</div>
         </div>
 

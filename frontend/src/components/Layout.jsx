@@ -89,7 +89,7 @@ export function Layout({
             <div className="diag-row">
               <span className="diag-label">
                 <span className={`diag-dot ${data.clusterConnected ? 'ok' : 'off'}`} />
-                Minikube K8s
+                Kubernetes
               </span>
               <span className="mono">{data.clusterConnected ? 'UP' : 'OFF'}</span>
             </div>

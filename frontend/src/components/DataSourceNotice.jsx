@@ -2,6 +2,24 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, Database } from 'lucide-react';
 
 export function DataSourceNotice({ data }) {
+  if (data.stale) {
+    return (
+      <div className="notice-banner" role="status" aria-label="Data source status">
+        <div className="notice-banner-left">
+          <AlertTriangle size={18} />
+          <div>
+            <strong>Backend Unreachable — Showing Old Data</strong>
+            <div>
+              These are the last readings received, at{' '}
+              {new Date(data.lastUpdated).toLocaleTimeString()}. They do not show the current state.
+            </div>
+          </div>
+        </div>
+        <span className="badge badge-neutral">STALE</span>
+      </div>
+    );
+  }
+
   const isLive = data.backendConnected && data.clusterConnected;
   const isBackendSimulated = data.backendConnected && data.dataSource === 'backend-simulated-lab';
   const isBackendOfflineCluster = data.backendConnected && !data.clusterConnected && !isBackendSimulated;
@@ -27,9 +45,9 @@ export function DataSourceNotice({ data }) {
         data.prometheusConnected ? 'Connected' : 'Unavailable'
       }.`
     : isBackendSimulated
-      ? 'Minikube/WSL2 is not running on this host, so Express is serving clearly labeled simulated 5G Core/RAN telemetry while persisting alerts, recoveries, and MTTR in real SQLite.'
+      ? 'No Kubernetes cluster is connected, so Express is serving clearly labeled simulated 5G Core/RAN telemetry while persisting alerts, recoveries, and MTTR in real SQLite.'
       : isBackendOfflineCluster
-        ? `Express API & SQLite connected (${data.dataSource}). Pod/monitoring telemetry shows Unavailable until Minikube is running${
+        ? `Express API & SQLite connected (${data.dataSource}). Pod/monitoring telemetry shows Unavailable until the Kubernetes cluster is reachable${
             data.clusterReason ? ` (${data.clusterReason})` : ''
           }.`
         : 'Backend API (/api/health) is offline. Displaying simulated 5G Core sample telemetry for UI preview.';
