@@ -17,6 +17,8 @@ export class ServiceUnavailableError extends Error {
   }
 }
 
+const RECENT_RESTART_MS = 10 * 60 * 1000;
+
 export function createRecoveryService(config, repositories, k8sService, simulatedLabService = null) {
   // The poll timer and API requests both reconcile, so two restarts could overlap.
   const starting = new Set();
@@ -76,7 +78,10 @@ export function createRecoveryService(config, repositories, k8sService, simulate
           }
         } else {
           repositories.resolveAlertsForNf(nf.name);
-          if (nf.restarts >= 2) {
+          // The restart count never goes down, so only a recent restart is worth a warning.
+          const restartedRecently =
+            Date.now() - new Date(nf.lastRestartAt || 0).getTime() < RECENT_RESTART_MS;
+          if (nf.restarts >= 2 && restartedRecently) {
             const restartAlert = repositories.createAlert({
               severity: 'warning',
               status: 'active',
