@@ -82,6 +82,45 @@ describe('QUBE 5G Dashboard', () => {
     });
   });
 
+  it('keeps the last real data, marked as old, when the backend stops', async () => {
+    const overview = {
+      networkStatus: 'Healthy',
+      coreHealthScore: 100,
+      activeNetworkFunctions: 0,
+      totalNetworkFunctions: 0,
+      readyPods: 0,
+      totalPods: 0,
+      registeredUes: 7,
+      activePduSessions: 1,
+      gnbConnected: true,
+      activeAlertsCount: 0,
+      mttrSeconds: 0,
+      availabilityPercent: 100,
+      recoverySuccessRate: 100,
+    };
+    let backendUp = true;
+    globalThis.fetch = vi.fn().mockImplementation((url) => {
+      if (!backendUp) return Promise.reject(new Error('connection refused'));
+      const payload =
+        url === '/api/health'
+          ? { clusterConnected: true, prometheusConnected: true, dataSource: 'kubernetes-live' }
+          : url === '/api/dashboard'
+            ? { overview }
+            : {};
+      return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify(payload) });
+    });
+
+    renderAt('/');
+    expect(await screen.findByText('7 UE')).toBeInTheDocument();
+
+    backendUp = false;
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+
+    expect(await screen.findByText(/Backend Unreachable/i)).toBeInTheDocument();
+    expect(screen.getByText('7 UE')).toBeInTheDocument();
+    expect(screen.queryByText(/Simulated Preview Mode/i)).not.toBeInTheDocument();
+  });
+
   it('displays backend-connected cluster-offline banner and per-NF evaluation from /api/*', async () => {
     const apiMap = {
       '/api/health': {

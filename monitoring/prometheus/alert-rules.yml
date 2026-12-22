@@ -27,7 +27,7 @@ groups:
           severity: critical
         annotations:
           summary: "Frequent container restarts on {{ $labels.pod }}"
-          description: "Container {{ $labels.container }} in pod {{ $labels.pod }} restarted {{ $value }} times in the last 5m."
+          description: "Container {{ $labels.container }} in pod {{ $labels.pod }} restarted {{ printf `%.0f` $value }} times in the last 5m."
 
   - name: qube-5g-core-resources-and-security
     rules:

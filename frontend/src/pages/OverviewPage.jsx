@@ -14,6 +14,7 @@ import { StatusBadge } from '../components/StatusBadge';
 export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
   const { overview, networkFunctions, ranStatus, alerts, recoveryHistory } = data;
   const activeAlerts = alerts.filter((a) => a.status === 'active');
+  const hasRecoveries = recoveryHistory.some((r) => ['Succeeded', 'Failed'].includes(r.outcome));
 
   const nfById = Object.fromEntries(networkFunctions.map((nf) => [nf.id, nf]));
   const firstUe = ranStatus?.ues?.[0];
@@ -112,9 +113,10 @@ export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
             <span>MTTR / Availability</span>
             <Cpu size={16} />
           </div>
-          <div className="kpi-value">{overview.mttrSeconds}s</div>
+          <div className="kpi-value">{hasRecoveries ? `${overview.mttrSeconds}s` : '—'}</div>
           <div className="kpi-meta">
-            Availability: {overview.availabilityPercent}% | Success: {overview.recoverySuccessRate}%
+            Availability: {overview.availabilityPercent}% | Success:{' '}
+            {hasRecoveries ? `${overview.recoverySuccessRate}%` : 'no recoveries yet'}
           </div>
         </div>
       </section>
@@ -313,7 +315,11 @@ export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {activeAlerts.length === 0 ? (
-              <div className="nf-card">No active alerts. All monitored NFs are stable.</div>
+              <div className="nf-card">
+                {overview.networkStatus === 'Healthy'
+                  ? 'No active alerts. All monitored NFs are stable.'
+                  : 'No active alerts, but the network is not healthy. Check the path above.'}
+              </div>
             ) : (
               activeAlerts.slice(0, 3).map((alert) => (
                 <div className="nf-card" key={alert.id}>

@@ -338,6 +338,8 @@ export function createK8sService(config) {
     );
 
     const lines = String(logRes.body || '')
+      // Open5GS colours its output with terminal escape codes, which a browser cannot show.
+      .replace(/\u001b\[[0-9;]*m/g, '')
       .split(/\r?\n/)
       .filter(Boolean);
 

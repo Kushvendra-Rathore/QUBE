@@ -40,11 +40,12 @@
 - **Repeated restarts:** 18 of 18 succeeded (AMF, SMF, UPF, NRF, AUSF, UDM, three each); mean pod-ready time 7.4s. Details in `docs/evaluation-report.md`.
 - **AMF restart:** the base station now reconnects (liveness probe); phone offline about 35s.
 - **Full VM reboot:** phone online 154s after boot with no manual action; subscriber record kept.
-- **Automated tests:** backend 13/13, frontend 5/5.
+- **Automated tests:** backend 14/14, frontend 6/6.
+- **Dashboard:** all five pages checked in a browser against the live cluster; network health now includes the base station and phone.
 
 ### Not verified live
 
-- The dashboard pages have not been checked in a browser.
+- The Alerts page Acknowledge and Resolve buttons have not been clicked against the live cluster.
 - Automatic resolving of cleared Prometheus alerts and the auto-recovery retry limit are covered by unit tests only. Auto-recovery is off by default.
 
 ---

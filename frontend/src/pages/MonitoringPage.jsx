@@ -28,7 +28,7 @@ export function MonitoringPage({ data }) {
             {data.prometheusConnected
               ? 'Live Prometheus PromQL active'
               : data.backendConnected
-                ? 'Prometheus offline — waiting for Minikube monitoring stack'
+                ? 'Prometheus offline — waiting for the monitoring stack'
                 : 'Preview mode — Phase 5 Prometheus not connected'}
           </div>
         </div>

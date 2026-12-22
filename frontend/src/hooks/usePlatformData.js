@@ -59,11 +59,17 @@ export function usePlatformData() {
     if (result.ok) {
       setData(result.data);
     } else {
-      setData((prev) => ({
-        ...(prev.backendConnected ? createSimulatedSnapshot() : prev),
-        backendConnected: false,
-        lastUpdated: new Date().toISOString(),
-      }));
+      setData((prev) =>
+        prev.backendConnected || prev.stale
+          ? {
+              ...prev,
+              stale: true,
+              backendConnected: false,
+              clusterConnected: false,
+              prometheusConnected: false,
+            }
+          : { ...prev, lastUpdated: new Date().toISOString() },
+      );
     }
     setLoading(false);
   }, []);
@@ -92,8 +98,16 @@ export function usePlatformData() {
     return () => clearInterval(id);
   }, [rolloutInProgress, refresh]);
 
+  // Real data with no backend behind it: never apply preview actions to it.
+  const blockedWhileStale = useCallback(() => {
+    if (!data.stale) return false;
+    setFeedback('The backend is unreachable, so nothing was changed. Press Refresh once it is back.');
+    return true;
+  }, [data.stale]);
+
   const restartNetworkFunction = useCallback(
     async (nfId, reason = 'Controlled NF restart') => {
+      if (blockedWhileStale()) return;
       if (data.backendConnected) {
         try {
           const response = await triggerControlledRestart(nfId, reason);
@@ -155,7 +169,7 @@ export function usePlatformData() {
         `Preview mode: simulated controlled restart for ${nfId.toUpperCase()} (not persisted to SQLite/Kubernetes yet).`,
       );
     },
-    [data.backendConnected, refresh],
+    [data.backendConnected, refresh, blockedWhileStale],
   );
 
   const simulatePreviewFailure = useCallback(
@@ -223,6 +237,7 @@ export function usePlatformData() {
 
   const createTestAlert = useCallback(
     async (nfId = 'upf') => {
+      if (blockedWhileStale()) return;
       const targetName = `${nfId.toUpperCase()} (open5gs-${nfId})`;
       const payload = {
         severity: 'critical',
@@ -246,7 +261,7 @@ export function usePlatformData() {
 
       simulatePreviewFailure(nfId);
     },
-    [data.backendConnected, refresh, simulatePreviewFailure],
+    [data.backendConnected, refresh, simulatePreviewFailure, blockedWhileStale],
   );
 
   const loadNfLogs = useCallback(
@@ -281,6 +296,7 @@ export function usePlatformData() {
 
   const handleAlertAction = useCallback(
     async (alertId, action) => {
+      if (blockedWhileStale()) return;
       if (data.backendConnected) {
         try {
           await updateAlertStatus(alertId, action);
@@ -302,7 +318,7 @@ export function usePlatformData() {
       });
       setFeedback(`Preview mode: alert ${alertId} marked ${nextStatus}.`);
     },
-    [data.backendConnected, refresh],
+    [data.backendConnected, refresh, blockedWhileStale],
   );
 
   return {

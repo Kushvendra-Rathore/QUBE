@@ -100,10 +100,16 @@ export function createPlatformController({
       });
     }
 
+    // A core with every function running is still not healthy if the phone cannot use it.
+    const ranChecks = ranStatus.gnb
+      ? [ranStatus.gnbConnected, ranStatus.registeredUes > 0 && ranStatus.activePduSessions > 0]
+      : [];
+    const passedRanChecks = ranChecks.filter(Boolean).length;
+
     const networkStatus =
       !clusterConnected && !useSimulatedLab
         ? 'Unavailable'
-        : activeNfs === totalNfs
+        : activeNfs === totalNfs && passedRanChecks === ranChecks.length
           ? 'Healthy'
           : activeNfs >= 4
             ? 'Degraded'
@@ -111,7 +117,7 @@ export function createPlatformController({
 
     const coreHealthScore =
       clusterConnected || useSimulatedLab
-        ? Math.round((activeNfs / Math.max(totalNfs, 1)) * 100)
+        ? Math.round(((activeNfs + passedRanChecks) / Math.max(totalNfs + ranChecks.length, 1)) * 100)
         : 0;
 
     return {

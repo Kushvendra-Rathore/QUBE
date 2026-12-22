@@ -200,6 +200,47 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
     }
   });
 
+  it('does not report a healthy network while the phone is disconnected', async () => {
+    const nf = { id: 'amf', name: 'AMF', status: 'Running', readyReplicas: 1, desiredReplicas: 1 };
+    let registeredUes = 0;
+    const { app, db } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      k8sService: {
+        async checkClusterHealth() {
+          return { connected: true, reason: null };
+        },
+        async getClusterWorkloadSnapshot() {
+          return { connected: true, reason: null, networkFunctions: [nf], supportingWorkloads: [] };
+        },
+      },
+      prometheusService: createOfflineStubs().prometheusService,
+      ranService: {
+        async getRanStatus() {
+          return {
+            gnb: { name: 'gnb' },
+            ues: [],
+            registeredUes,
+            activePduSessions: registeredUes,
+            gnbConnected: true,
+          };
+        },
+      },
+    });
+
+    try {
+      const down = await request(app).get('/api/dashboard').expect(200);
+      assert.notEqual(down.body.overview.networkStatus, 'Healthy');
+      assert.equal(down.body.overview.coreHealthScore, 67);
+
+      registeredUes = 1;
+      const up = await request(app).get('/api/dashboard').expect(200);
+      assert.equal(up.body.overview.networkStatus, 'Healthy');
+      assert.equal(up.body.overview.coreHealthScore, 100);
+    } finally {
+      db.close();
+    }
+  });
+
   it('detects live K8s pod failures, triggers live restart, and logs deployments', async () => {
     let restartCalled = false;
     const mockK8s = {

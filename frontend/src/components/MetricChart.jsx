@@ -23,8 +23,8 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
           <span className="badge badge-neutral">No Samples</span>
         </div>
         <div className="chart-empty">
-          No Prometheus time-series samples available yet. Start Prometheus in Minikube and
-          port-forward <span className="mono">:9090</span> to populate live metrics.
+          No Prometheus time-series samples available yet. Deploy the monitoring stack and point{' '}
+          <span className="mono">PROMETHEUS_URL</span> at it to populate live metrics.
         </div>
       </div>
     );
@@ -101,7 +101,7 @@ export function TimeSeriesChart({ title, subtitle, series, data, unit = '' }) {
                 strokeDasharray="3 4"
               />
               <text x={4} y={y + 4} fill="#64748b" fontSize="10" fontFamily="JetBrains Mono, monospace">
-                {(maxVal * ratio).toFixed(0)}
+                {(maxVal * ratio).toFixed(maxVal < 5 ? 2 : 0)}
               </text>
             </g>
           );
