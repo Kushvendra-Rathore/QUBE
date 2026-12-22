@@ -1,3 +1,15 @@
+# Keeps the subscriber database across pod and VM restarts.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: open5gs-mongodb-data
+  namespace: 5g-core
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,6 +19,9 @@ metadata:
     app: open5gs-mongodb
 spec:
   replicas: 1
+  # Two mongod processes must never open the same data directory.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: open5gs-mongodb
@@ -19,6 +34,9 @@ spec:
         - name: mongodb
           image: mongo:6.0
           imagePullPolicy: IfNotPresent
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
           ports:
             - containerPort: 27017
               name: mongodb
@@ -34,6 +52,10 @@ spec:
             limits:
               cpu: 300m
               memory: 384Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: open5gs-mongodb-data
 ---
 apiVersion: v1
 kind: Service

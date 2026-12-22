@@ -36,7 +36,7 @@ export function createPlatformController({
       k8sService.getClusterWorkloadSnapshot(),
       typeof prometheusService.getActivePrometheusAlerts === 'function'
         ? prometheusService.getActivePrometheusAlerts()
-        : Promise.resolve([]),
+        : Promise.resolve(null),
     ]);
 
     const useSimulatedLab =

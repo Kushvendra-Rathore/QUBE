@@ -18,6 +18,14 @@ export class ServiceUnavailableError extends Error {
 }
 
 export function createRecoveryService(config, repositories, k8sService, simulatedLabService = null) {
+  // The poll timer and API requests both reconcile, so two restarts could overlap.
+  const starting = new Set();
+
+  function hasAutoRetriesLeft(nf) {
+    const since = new Date(Date.now() - config.recoveryRetryWindowSeconds * 1000).toISOString();
+    return repositories.countAutoRecoveriesSince(nf.name, since) < config.recoveryMaxRetriesWindow;
+  }
+
   function getCooldownRemainingSec(nfId) {
     const nf = NF_BY_ID[nfId];
     if (!nf) return 0;
@@ -61,7 +69,8 @@ export function createRecoveryService(config, repositories, k8sService, simulate
           if (
             config.autoRecoveryEnabled &&
             nf.restartable &&
-            getCooldownRemainingSec(nf.id) === 0
+            getCooldownRemainingSec(nf.id) === 0 &&
+            hasAutoRetriesLeft(nf)
           ) {
             triggerControlledRestart(nf.id, `Auto-recovery triggered by ${nf.status}`).catch(() => {});
           }
@@ -83,7 +92,12 @@ export function createRecoveryService(config, repositories, k8sService, simulate
       }
     }
 
-    for (const promAlert of prometheusAlerts) {
+    // null means Prometheus could not be read, so leave its alerts as they are.
+    if (prometheusAlerts) {
+      repositories.resolveClearedPrometheusAlerts(prometheusAlerts.map((a) => a.fingerprint));
+    }
+
+    for (const promAlert of prometheusAlerts || []) {
       const alert = repositories.createAlert({
         severity: promAlert.severity,
         status: 'active',
@@ -120,7 +134,20 @@ export function createRecoveryService(config, repositories, k8sService, simulate
     }
   }
 
-  async function triggerControlledRestart(nfId, reason = 'Manual operator recovery') {
+  async function triggerControlledRestart(nfId, reason) {
+    const key = String(nfId || '').trim().toLowerCase();
+    if (starting.has(key)) {
+      throw new CooldownError(key, config.recoveryCooldownSeconds);
+    }
+    starting.add(key);
+    try {
+      return await performRestart(nfId, reason);
+    } finally {
+      starting.delete(key);
+    }
+  }
+
+  async function performRestart(nfId, reason = 'Manual operator recovery') {
     const normalizedId = String(nfId || '').trim().toLowerCase();
     const nf = NF_BY_ID[normalizedId];
     if (!nf) {

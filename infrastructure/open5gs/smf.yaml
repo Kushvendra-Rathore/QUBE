@@ -17,10 +17,10 @@ smf:
   pfcp:
     server:
       - address: 0.0.0.0
-        advertise: open5gs-smf
+        advertise: __POD_IP__
     client:
       upf:
-        - address: open5gs-upf
+        - address: __UPF_IP__
   gtpc:
     server:
       - address: 0.0.0.0

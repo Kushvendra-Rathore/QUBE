@@ -157,7 +157,7 @@ async function main() {
       }`,
       '',
       health.body.clusterConnected
-        ? '> Live Kubernetes cluster was connected during this evaluation run.'
+        ? '> Live Kubernetes cluster was connected during this evaluation run. MTTR is the time until the restarted pod is ready, not until UE traffic returns. Availability is sampled only during this short run.'
         : '> **Honesty Note:** Kubernetes/Minikube and Prometheus were offline during this run on Windows, so recovery executed in `simulated-dry-run` mode against real SQLite persistence. Run `BACKEND_URL=http://localhost:5000 node scripts/run-evaluation.mjs` inside WSL2 once Minikube is active to record live pod rollout MTTR.',
       '',
     ];

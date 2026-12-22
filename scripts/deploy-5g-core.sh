@@ -27,6 +27,8 @@ kubectl create configmap ueransim-configs \
   -n "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
 
 echo "[3/6] Deploying MongoDB and seeding subscriber IMSI 999700000000001..."
+# A finished Job does not run again on apply; the seed is an upsert, so re-running is safe.
+kubectl delete job open5gs-subscriber-seed -n "${NAMESPACE}" --ignore-not-found
 kubectl apply -f "${K8S_DIR}/02-mongodb.yaml"
 kubectl rollout status deployment/open5gs-mongodb -n "${NAMESPACE}" --timeout=120s
 kubectl wait --for=condition=complete job/open5gs-subscriber-seed -n "${NAMESPACE}" --timeout=120s

@@ -11,7 +11,8 @@ groups:
           description: "Prometheus cannot scrape Open5GS NF endpoint {{ $labels.instance }} in namespace 5g-core for 30s."
 
       - alert: PodNotReady
-        expr: kube_pod_status_ready{namespace="5g-core",condition="true"} == 0
+        # Finished Job pods (the subscriber seed) are never "ready" and are not failures.
+        expr: kube_pod_status_ready{namespace="5g-core",condition="true"} == 0 unless on(namespace, pod) kube_pod_status_phase{namespace="5g-core",phase="Succeeded"} == 1
         for: 30s
         labels:
           severity: critical
@@ -49,7 +50,7 @@ groups:
           description: "Pod {{ $labels.pod }} memory working set exceeded 400 MiB."
 
       - alert: ZeroActiveGNB
-        expr: gnbs == 0
+        expr: gnb == 0
         for: 1m
         labels:
           severity: warning
@@ -58,7 +59,7 @@ groups:
           description: "Open5GS AMF reports 0 connected gNBs for 1 minute."
 
       - alert: HighUEAuthFailureSpike
-        expr: increase(amf_nas_auth_failures_total[5m]) > 5
+        expr: increase(fivegs_amffunction_amf_authfail[5m]) > 5
         for: 0m
         labels:
           severity: warning

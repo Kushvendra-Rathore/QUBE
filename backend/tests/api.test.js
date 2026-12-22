@@ -525,6 +525,138 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
     );
   });
 
+  it('resolves Prometheus alerts once they stop firing, but not while Prometheus is unreadable', async () => {
+    const stubs = createOfflineStubs();
+    let firing = [
+      {
+        rule: 'PodNotReady',
+        severity: 'critical',
+        target: 'seed-job-pod',
+        message: 'not ready',
+        fingerprint: 'prom-PodNotReady-seed-job-pod',
+      },
+    ];
+    const { app, db, runBackgroundReconcile } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      k8sService: {
+        ...stubs.k8sService,
+        async checkClusterHealth() {
+          return { connected: true, reason: null };
+        },
+        async getClusterWorkloadSnapshot() {
+          return { connected: true, reason: null, networkFunctions: [], supportingWorkloads: [] };
+        },
+      },
+      prometheusService: {
+        ...stubs.prometheusService,
+        async getActivePrometheusAlerts() {
+          return firing;
+        },
+      },
+    });
+    const statusAfterReconcile = async () => {
+      await runBackgroundReconcile();
+      return db.prepare('SELECT status FROM alerts').get().status;
+    };
+
+    try {
+      assert.equal(await statusAfterReconcile(), 'active');
+      firing = null;
+      assert.equal(await statusAfterReconcile(), 'active');
+      firing = [];
+      assert.equal(await statusAfterReconcile(), 'resolved');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('keeps dry-run and abandoned events out of live recovery figures', async () => {
+    const { app, db, repositories } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      ...createOfflineStubs(),
+    });
+    const record = (mode, outcome, durationSeconds, ageMs = 0) =>
+      repositories.recordRecovery({
+        targetNf: 'UPF',
+        deployment: 'open5gs-upf',
+        trigger: 'test',
+        action: 'restart',
+        startedAt: new Date(Date.now() - ageMs).toISOString(),
+        completedAt: null,
+        durationSeconds,
+        outcome,
+        mode,
+        cooldownUntil: null,
+      });
+
+    try {
+      record('simulated-dry-run', 'Succeeded', 1);
+      record('kubernetes-live', 'Succeeded', 17);
+      record('kubernetes-live', 'InProgress', 0, 3_600_000);
+
+      const res = await request(app).get('/api/recovery/history').expect(200);
+      assert.equal(res.body.evaluation.mttrSeconds, 17);
+      assert.equal(res.body.evaluation.recoverySuccessRate, 100);
+      assert.equal(res.body.history.filter((r) => r.outcome === 'Unknown').length, 1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('stops auto-recovery at the retry limit and never restarts the same NF twice at once', async () => {
+    const stubs = createOfflineStubs();
+    let restarts = 0;
+    const { app, db, runBackgroundReconcile } = createApp({
+      config: {
+        sqliteDbPath: ':memory:',
+        nodeEnv: 'test',
+        autoRecoveryEnabled: true,
+        recoveryCooldownSeconds: 0,
+        recoveryMaxRetriesWindow: 2,
+      },
+      prometheusService: stubs.prometheusService,
+      k8sService: {
+        ...stubs.k8sService,
+        async checkClusterHealth() {
+          return { connected: true, reason: null };
+        },
+        async getClusterWorkloadSnapshot() {
+          return {
+            connected: true,
+            reason: null,
+            supportingWorkloads: [],
+            networkFunctions: [
+              { id: 'upf', name: 'UPF', status: 'CrashLoopBackOff', restarts: 0, restartable: true },
+            ],
+          };
+        },
+        async restartNetworkFunctionDeployment() {
+          restarts += 1;
+          return { namespace: '5g-core', generation: 1, commandEquivalent: 'restart' };
+        },
+        async waitForDeploymentRollout() {},
+      },
+    });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    try {
+      await Promise.all([runBackgroundReconcile(), runBackgroundReconcile()]);
+      await settle();
+      assert.equal(restarts, 1);
+
+      for (let i = 0; i < 4; i += 1) {
+        await runBackgroundReconcile();
+        await settle();
+      }
+      assert.equal(restarts, 2);
+      // A person can still restart it manually after automation gives up.
+      await request(app).post('/api/recovery/restart/upf').send({}).expect(200);
+      assert.equal(restarts, 3);
+    } finally {
+      db.close();
+    }
+  });
+
   it('supports explicit SIMULATION_MODE while keeping clusterConnected=false and isSimulated=true', async () => {
     const stubs = createOfflineStubs();
     const { app, db } = createApp({

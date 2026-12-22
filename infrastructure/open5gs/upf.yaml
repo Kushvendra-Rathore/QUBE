@@ -9,11 +9,11 @@ upf:
   pfcp:
     server:
       - address: 0.0.0.0
-        advertise: open5gs-upf
+        advertise: __POD_IP__
   gtpu:
     server:
       - address: 0.0.0.0
-        advertise: open5gs-upf
+        advertise: __POD_IP__
   metrics:
     server:
       - address: 0.0.0.0

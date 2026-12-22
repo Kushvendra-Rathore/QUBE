@@ -124,14 +124,16 @@ export function createPrometheusService(config) {
     }
   }
 
+  /** Returns null when Prometheus cannot be read, which is not the same as "nothing firing". */
   async function getActivePrometheusAlerts() {
     try {
       const response = await fetch(`${baseUrl}/api/v1/alerts`, {
         signal: AbortSignal.timeout(2000),
       });
-      if (!response.ok) return [];
+      if (!response.ok) return null;
       const payload = await response.json();
-      const rawAlerts = payload.data?.alerts || [];
+      const rawAlerts = payload.data?.alerts;
+      if (!Array.isArray(rawAlerts)) return null;
       return rawAlerts
         .filter((a) => a.state === 'firing')
         .map((a) => ({
@@ -147,7 +149,7 @@ export function createPrometheusService(config) {
           fingerprint: `prom-${a.labels?.alertname || 'alert'}-${a.labels?.pod || a.labels?.instance || 'global'}`,
         }));
     } catch {
-      return [];
+      return null;
     }
   }
 

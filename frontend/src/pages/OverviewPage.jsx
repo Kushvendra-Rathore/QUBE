@@ -331,7 +331,7 @@ export function OverviewPage({ data, onRestartNf, onSimulateFailure }) {
                 <div className="nf-card-top">
                   <span>
                     Last Recovery: <strong>{item.targetNf}</strong>
-                    {item.outcome === 'InProgress' ? '' : ` (${item.durationSeconds}s)`}
+                    {['InProgress', 'Unknown'].includes(item.outcome) ? '' : ` (${item.durationSeconds}s)`}
                   </span>
                   <StatusBadge status={item.outcome} />
                 </div>

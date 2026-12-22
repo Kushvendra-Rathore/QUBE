@@ -4,9 +4,11 @@ services:
       context: ../..
       dockerfile: infrastructure/docker/backend.Dockerfile
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     environment:
       - PORT=5000
+      # Inside the container network; the published port above stays on this machine.
+      - HOST=0.0.0.0
       - NODE_ENV=production
       - CORS_ORIGIN=http://localhost:3000
       - SQLITE_DB_PATH=/app/data/platform.db
@@ -19,7 +21,7 @@ services:
       context: ../..
       dockerfile: infrastructure/docker/frontend.Dockerfile
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
       - backend
 
