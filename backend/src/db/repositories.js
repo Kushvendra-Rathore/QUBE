@@ -31,6 +31,10 @@ export function createRepositories(db) {
     UPDATE alerts SET status = ?, updated_at = ? WHERE id = ?
   `);
 
+  const stmtReopenAlert = db.prepare(`
+    UPDATE alerts SET status = ?, severity = ?, message = ?, updated_at = ? WHERE id = ?
+  `);
+
   const stmtResolveAlertsForTarget = db.prepare(`
     UPDATE alerts
     SET status = 'resolved', updated_at = ?
@@ -123,7 +127,11 @@ export function createRepositories(db) {
 
       if (fingerprint) {
         const existing = stmtFindAlertByFingerprint.get(fingerprint);
-        if (existing && existing.status !== 'resolved') {
+        if (existing) {
+          // fingerprint is UNIQUE, so a recurring alert reopens its resolved row.
+          if (existing.status === 'resolved') {
+            stmtReopenAlert.run(status, severity, message, now, existing.id);
+          }
           return this.getAlertById(existing.id);
         }
       }
