@@ -99,6 +99,27 @@ export function createRecoveryService(config, repositories, k8sService, simulate
     return createdAlerts;
   }
 
+  /** Records the real recovery time: from the restart request until the new pod is ready. */
+  async function trackRollout(event, nf, generation, startedAtMs) {
+    let outcome = 'Succeeded';
+    try {
+      await k8sService.waitForDeploymentRollout(nf.id, generation);
+    } catch (error) {
+      outcome = 'Failed';
+      console.warn(`[qube-backend] Recovery ${event.id} (${nf.name}) failed: ${error.message}`);
+    }
+
+    const completedAtMs = Date.now();
+    repositories.completeRecovery(event.id, {
+      completedAt: new Date(completedAtMs).toISOString(),
+      durationSeconds: Math.max(1, Math.round((completedAtMs - startedAtMs) / 1000)),
+      outcome,
+    });
+    if (outcome === 'Succeeded') {
+      repositories.resolveAlertsForNf(nf.name);
+    }
+  }
+
   async function triggerControlledRestart(nfId, reason = 'Manual operator recovery') {
     const normalizedId = String(nfId || '').trim().toLowerCase();
     const nf = NF_BY_ID[normalizedId];
@@ -126,24 +147,25 @@ export function createRecoveryService(config, repositories, k8sService, simulate
     if (clusterHealth.connected) {
       try {
         const result = await k8sService.restartNetworkFunctionDeployment(normalizedId);
-        const completedAtMs = Date.now();
-        const durationSeconds = Math.max(1, Math.round((completedAtMs - startedAtMs) / 1000));
         const event = repositories.recordRecovery({
           targetNf: nf.name,
           deployment: nf.deployment,
           trigger: reason,
           action: result.commandEquivalent,
           startedAt,
-          completedAt: new Date(completedAtMs).toISOString(),
-          durationSeconds,
-          outcome: 'Succeeded',
+          completedAt: null,
+          durationSeconds: 0,
+          outcome: 'InProgress',
           mode: 'kubernetes-live',
           cooldownUntil,
         });
-        repositories.resolveAlertsForNf(nf.name);
+        // Not awaited: a rollout takes longer than the dashboard's request timeout.
+        trackRollout(event, nf, result.generation, startedAtMs).catch((error) => {
+          console.warn(`[qube-backend] Could not record recovery ${event.id}: ${error.message}`);
+        });
         return {
           ok: true,
-          message: `Controlled rollout restart triggered for ${nf.name} in Kubernetes (${result.namespace}).`,
+          message: `Controlled rollout restart triggered for ${nf.name} in Kubernetes (${result.namespace}). Recovery time is recorded once the pod is ready.`,
           event,
         };
       } catch (error) {
