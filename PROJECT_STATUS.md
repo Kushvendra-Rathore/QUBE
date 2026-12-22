@@ -37,6 +37,8 @@
 - **Recovery time (restart request to pod ready):** AUSF 6s; UPF 17s before the startup fixes, 6s in the final evaluation.
 - **Phone reconnect after a UPF restart or pod deletion:** traffic back in 37s, with no manual action.
 - **SMF restart:** user traffic continued, with a single missed ping.
+- **Repeated restarts:** 18 of 18 succeeded (AMF, SMF, UPF, NRF, AUSF, UDM, three each); mean pod-ready time 7.4s. Details in `docs/evaluation-report.md`.
+- **AMF restart:** the base station now reconnects (liveness probe); phone offline about 35s.
 - **Full VM reboot:** phone online 154s after boot with no manual action; subscriber record kept.
 - **Automated tests:** backend 13/13, frontend 5/5.
 
