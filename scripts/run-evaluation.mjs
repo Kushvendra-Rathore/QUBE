@@ -32,6 +32,18 @@ async function jsonFetch(url, options = {}) {
   return { status: res.status, body };
 }
 
+/** Live rollouts finish in the background; wait for the final outcome and duration. */
+async function waitForRecovery(baseUrl, event, timeoutMs = 150_000) {
+  const deadline = Date.now() + timeoutMs;
+  let current = event;
+  while (current.outcome === 'InProgress' && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const res = await jsonFetch(`${baseUrl}/api/recovery/history`);
+    current = res.body?.history?.find((r) => r.id === event.id) || current;
+  }
+  return current;
+}
+
 async function main() {
   const externalUrl = process.env.BACKEND_URL;
   let baseUrl = externalUrl ? externalUrl.replace(/\/+$/, '') : '';
@@ -98,6 +110,9 @@ async function main() {
     });
     assert.equal(cooldownRes.status, 429, 'Expected immediate repeat restart to be blocked (429)');
 
+    const recovery = await waitForRecovery(baseUrl, restartRes.body.event);
+    assert.equal(recovery.outcome, 'Succeeded', 'Expected UPF recovery to succeed');
+
     const evalRes = await jsonFetch(`${baseUrl}/api/recovery/evaluation`);
     assert.equal(evalRes.status, 200, 'Expected /api/recovery/evaluation 200');
 
@@ -127,7 +142,7 @@ async function main() {
       `| Core NF Inventory | \`GET /api/network-functions\` | HTTP ${nfs.status} (\`${nfs.body.networkFunctions.length}\` NFs listed) |`,
       `| Monitoring Telemetry | \`GET /api/monitoring\` | HTTP ${monitoring.status} (Prometheus: \`${monitoring.body.prometheusConnected}\`) |`,
       `| Failure Alert Persistence | \`POST /api/alerts\` | HTTP ${alertRes.status} (Alert \`${alertRes.body.alert.id}\`) |`,
-      `| Controlled UPF Recovery | \`POST /api/recovery/restart/upf\` | HTTP ${restartRes.status} (Mode: \`${restartRes.body.event.mode}\`, ${restartRes.body.event.durationSeconds}s) |`,
+      `| Controlled UPF Recovery | \`POST /api/recovery/restart/upf\` | HTTP ${restartRes.status} (Mode: \`${recovery.mode}\`, ${recovery.durationSeconds}s) |`,
       `| Cooldown Guardrail | \`POST /api/recovery/restart/upf\` | HTTP ${cooldownRes.status} (Blocked, ${cooldownRes.body.cooldownRemainingSec}s remaining) |`,
       `| Evaluation Metrics | \`GET /api/recovery/evaluation\` | HTTP ${evalRes.status} (MTTR: \`${evalRes.body.evaluation.mttrSeconds}s\`, Success: \`${evalRes.body.evaluation.recoverySuccessRate}%\`) |`,
       '',

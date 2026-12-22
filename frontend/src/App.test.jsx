@@ -141,7 +141,19 @@ describe('QUBE 5G Dashboard', () => {
       },
       '/api/alerts': { alerts: [] },
       '/api/recovery/history': {
-        history: [],
+        history: [
+          {
+            id: 'REC-LIVE01',
+            targetNf: 'AMF',
+            deployment: 'open5gs-amf',
+            trigger: 'Rollout still running',
+            action: 'kubectl rollout restart',
+            startedAt: new Date().toISOString(),
+            durationSeconds: 0,
+            outcome: 'InProgress',
+            mode: 'kubernetes-live',
+          },
+        ],
         evaluation: {
           totalRecoveries: 1,
           succeededRecoveries: 1,
@@ -181,5 +193,9 @@ describe('QUBE 5G Dashboard', () => {
 
     expect(screen.getByText(/Per-NF Recovery Performance Evaluation/i)).toBeInTheDocument();
     expect(screen.getByText(/^UPF$/i)).toBeInTheDocument();
+
+    const inProgressRow = screen.getByText('REC-LIVE01').closest('tr');
+    expect(inProgressRow).toHaveTextContent('InProgress');
+    expect(inProgressRow).not.toHaveTextContent('0s');
   });
 });

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { getRolloutState } from '../src/k8s/k8sService.js';
 import { parseUeCliOutput } from '../src/ran/ranService.js';
 
 function createOfflineStubs() {
@@ -259,6 +260,7 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
           commandEquivalent: `kubectl rollout restart deployment/open5gs-${nfId} -n 5g-core`,
         };
       },
+      async waitForDeploymentRollout() {},
       async getNetworkFunctionLogs() {
         return { connected: true, podName: 'open5gs-upf-1', logs: ['PFCP setup ok'] };
       },
@@ -443,6 +445,84 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
     } finally {
       db.close();
     }
+  });
+
+  it('measures live recovery time until the rollout is ready, not until the request is sent', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const stubs = createOfflineStubs();
+    const rollouts = {};
+    const { app, db } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      ...stubs,
+      k8sService: {
+        ...stubs.k8sService,
+        async checkClusterHealth() {
+          return { connected: true, reason: null };
+        },
+        async restartNetworkFunctionDeployment(nfId) {
+          return { namespace: '5g-core', generation: 7, commandEquivalent: `restart ${nfId}` };
+        },
+        waitForDeploymentRollout(nfId, generation) {
+          assert.equal(generation, 7);
+          return new Promise((resolve, reject) => {
+            rollouts[nfId] = { resolve, reject };
+          });
+        },
+      },
+    });
+    const history = async () => (await request(app).get('/api/recovery/history').expect(200)).body;
+
+    try {
+      const res = await request(app).post('/api/recovery/restart/upf').send({}).expect(200);
+      assert.equal(res.body.event.outcome, 'InProgress');
+
+      const during = await history();
+      assert.equal(during.history[0].outcome, 'InProgress');
+      assert.equal(during.evaluation.mttrSeconds, 0);
+      assert.equal(during.evaluation.recoverySuccessRate, 100);
+
+      t.mock.timers.tick(14_000);
+      rollouts.upf.resolve();
+      const succeeded = await history();
+      assert.equal(succeeded.history[0].outcome, 'Succeeded');
+      assert.equal(succeeded.history[0].durationSeconds, 14);
+      assert.equal(succeeded.evaluation.mttrSeconds, 14);
+
+      await request(app).post('/api/recovery/restart/amf').send({}).expect(200);
+      t.mock.timers.tick(120_000);
+      rollouts.amf.reject(new Error('not ready within 120s'));
+      const failed = await history();
+      assert.equal(failed.history.find((r) => r.targetNf === 'AMF').outcome, 'Failed');
+      assert.equal(failed.evaluation.mttrSeconds, 14);
+      assert.equal(failed.evaluation.recoverySuccessRate, 50);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('treats a rollout as complete only when the new pods have replaced the old ones', () => {
+    const deployment = (status, replicas = 1) => ({ spec: { replicas }, status });
+    const ready = { observedGeneration: 2, replicas: 1, updatedReplicas: 1, availableReplicas: 1 };
+
+    assert.equal(getRolloutState(deployment(ready), 2), 'complete');
+    // Old pod still counted as ready because the controller has not seen the restart yet.
+    assert.equal(getRolloutState(deployment(ready), 3), 'pending');
+    // Rolling update: old pod still running next to the new one.
+    assert.equal(getRolloutState(deployment({ ...ready, replicas: 2 }), 2), 'pending');
+    // Recreate: old pod removed, new pod not ready.
+    assert.equal(getRolloutState(deployment({ ...ready, availableReplicas: 0 }), 2), 'pending');
+    assert.equal(getRolloutState(deployment({ observedGeneration: 2 }, 0), 2), 'failed');
+    assert.equal(
+      getRolloutState(
+        deployment({
+          ...ready,
+          availableReplicas: 0,
+          conditions: [{ type: 'Progressing', reason: 'ProgressDeadlineExceeded' }],
+        }),
+        2,
+      ),
+      'failed',
+    );
   });
 
   it('supports explicit SIMULATION_MODE while keeping clusterConnected=false and isSimulated=true', async () => {

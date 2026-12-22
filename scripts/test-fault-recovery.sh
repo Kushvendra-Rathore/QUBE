@@ -31,6 +31,14 @@ echo ""
 
 kubectl rollout status deployment/"${DEPLOYMENT}" -n "${NAMESPACE}" --timeout=120s
 
+echo "Waiting for the backend to record the final recovery time..."
+for _ in $(seq 1 30); do
+  if ! curl -fsS "${BACKEND_URL}/api/recovery/history" | grep -q '"outcome":"InProgress"'; then
+    break
+  fi
+  sleep 1
+done
+
 echo "[5/5] Fetching recovery history & evaluation metrics from SQLite..."
 curl -fsS "${BACKEND_URL}/api/recovery/evaluation"
 echo ""

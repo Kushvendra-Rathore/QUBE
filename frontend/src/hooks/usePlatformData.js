@@ -8,6 +8,10 @@ import {
   updateAlertStatus,
 } from '../services/api';
 
+const ROLLOUT_REFRESH_MS = 3000;
+// Stop polling for a rollout that was never finalized, e.g. the backend was restarted.
+const ROLLOUT_REFRESH_WINDOW_MS = 180_000;
+
 function recalculateOverview(snapshot) {
   const nfs = snapshot.networkFunctions;
   const activeNfs = nfs.filter((nf) => nf.status === 'Running').length;
@@ -73,6 +77,20 @@ export function usePlatformData() {
     const id = setInterval(refresh, 10_000);
     return () => clearInterval(id);
   }, [autoRefresh, refresh]);
+
+  const rolloutInProgress =
+    data.backendConnected &&
+    data.recoveryHistory.some(
+      (r) =>
+        r.outcome === 'InProgress' &&
+        Date.now() - new Date(r.startedAt).getTime() < ROLLOUT_REFRESH_WINDOW_MS,
+    );
+
+  useEffect(() => {
+    if (!rolloutInProgress) return undefined;
+    const id = setInterval(refresh, ROLLOUT_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [rolloutInProgress, refresh]);
 
   const restartNetworkFunction = useCallback(
     async (nfId, reason = 'Controlled NF restart') => {

@@ -115,6 +115,11 @@ export function loadConfig(overrides = {}) {
     recoveryCooldownSeconds: Number(
       overrides.recoveryCooldownSeconds ?? process.env.RECOVERY_COOLDOWN_SECONDS ?? 120,
     ),
+    recoveryRolloutTimeoutSeconds: Number(
+      overrides.recoveryRolloutTimeoutSeconds ??
+        process.env.RECOVERY_ROLLOUT_TIMEOUT_SECONDS ??
+        120,
+    ),
     allowSimulatedRecovery:
       overrides.allowSimulatedRecovery ??
       String(process.env.ALLOW_SIMULATED_RECOVERY || 'true').toLowerCase() === 'true',
