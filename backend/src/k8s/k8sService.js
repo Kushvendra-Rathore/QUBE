@@ -64,6 +64,14 @@ const ROLLOUT_POLL_MS = 1000;
 const ROLLOUT_READ_TIMEOUT_MS = 5000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** When a container in the pod was last restarted, or null if none has been. */
+function lastRestartAt(pod) {
+  const times = (pod?.status?.containerStatuses || [])
+    .map((cs) => new Date(cs.lastState?.terminated?.finishedAt || 0).getTime())
+    .filter((time) => time > 0);
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
+}
+
 export function createK8sService(config) {
   let coreApi = null;
   let appsApi = null;
@@ -180,6 +188,7 @@ export function createK8sService(config) {
         readyReplicas: deployment?.status?.readyReplicas ?? (derivePodStatus(pod) === 'Running' ? 1 : 0),
         status: pod ? derivePodStatus(pod) : deployment ? 'Pending' : 'Unavailable',
         restarts: sumRestarts(pod),
+        lastRestartAt: lastRestartAt(pod),
         cpuPercent: Number(metrics.cpuPercent ?? 0),
         memoryMiB: Number(metrics.memoryMiB ?? 0),
         memoryLimitMiB: nf.memoryLimitMiB,

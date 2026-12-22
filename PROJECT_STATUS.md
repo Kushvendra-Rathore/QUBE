@@ -11,24 +11,19 @@
 | Phase | Description | Status | Notes |
 |---|---|---|---|
 | **Phase 1** | Initialize project structure and Git | Completed | Modular folder structure created (`frontend/`, `backend/`, `infrastructure/`, `monitoring/`, `scripts/`, `docs/`), Git connected to `origin/main`. |
-| **Phase 2** | React + Vite dashboard | Completed | Built 5 pages (Overview, Network Functions, Monitoring, Alerts, Recovery History), explicit simulated-mode banner, REST client (`/api/*`), Vitest (`4/4` passing), and `vite build` verified. |
-| **Phase 3** | Node.js + Express backend & SQLite | Completed | Built monolithic Express REST API (`backend/`), SQLite schema (`deployment_history`, `alerts`, `recovery_events`, `evaluation_snapshots`), K8s/Prometheus/RAN adapters, cooldown-protected recovery, and `node --test` suite (`4/4` passing). |
+| **Phase 2** | React + Vite dashboard | Completed | Built 5 pages (Overview, Network Functions, Monitoring, Alerts, Recovery History), explicit simulated-mode banner, REST client (`/api/*`), Vitest tests, and `vite build` verified. |
+| **Phase 3** | Node.js + Express backend & SQLite | Completed | Built monolithic Express REST API (`backend/`), SQLite schema (`deployment_history`, `alerts`, `recovery_events`, `evaluation_snapshots`), K8s/Prometheus/RAN adapters, cooldown-protected recovery, and `node --test` suite. |
 | **Phase 4** | Docker, Kubernetes, Open5GS & UERANSIM | Verified Live | Deployed on a single-node kubeadm cluster (Ubuntu 22.04 VM): UE registration, PDU session `uesimtun0` and traffic through the UPF confirmed. |
 | **Phase 5** | Prometheus, Grafana, failure detection & recovery | Verified Live | Scrape targets up, alert rules healthy, Grafana panel queries return data, live restarts measured. |
 | **Phase 6** | Final integration, evaluation & docs | Completed | `docs/evaluation-report.md` generated against the live cluster. |
 
 ---
 
-## Environment & System Resource Audit (2026-12-15)
+## Environment
 
-- **Host OS:** Windows 11 Home Single Language (`10.0.26300`)
-- **CPU / RAM / Disk:** 16 logical threads | 15.7 GB RAM | 52.03 GB free on `C:`
-- **Installed Locally (Windows):** `git`, `node` (`v24.14.1`), `npm` (`11.11.0`)
-- **Environment Prerequisites Pending Before Phase 4:**
-  - `VirtualizationFirmwareEnabled` is currently `False` (needs enabling in BIOS/UEFI).
-  - No WSL2 Linux distribution is installed yet (`wsl -l -v` reports none).
-  - `docker`, `minikube`, and `kubectl` are not yet installed.
-  - Setup guide documented in `docs/phase-0-environment-setup.md`.
+- **Windows host:** Windows 11, 15.7 GB RAM. Runs the backend and dashboard with Node.js 24.
+- **Ubuntu 22.04 VM (VMware Workstation Pro, 6 GB, 4 CPUs):** single-node kubeadm cluster with containerd, Docker for image builds, Open5GS, UERANSIM, Prometheus and Grafana.
+- **Memory is tight:** running the VM, browser and editor together has stalled the VM. Close other applications before a demo.
 
 ---
 
@@ -40,7 +35,7 @@
 - **Repeated restarts:** 18 of 18 succeeded (AMF, SMF, UPF, NRF, AUSF, UDM, three each); mean pod-ready time 7.4s. Details in `docs/evaluation-report.md`.
 - **AMF restart:** the base station now reconnects (liveness probe); phone offline about 35s.
 - **Full VM reboot:** phone online 154s after boot with no manual action; subscriber record kept.
-- **Automated tests:** backend 14/14, frontend 6/6.
+- **Automated tests:** backend 15/15, frontend 6/6.
 - **Dashboard:** all five pages checked in a browser against the live cluster; network health now includes the base station and phone.
 
 ### Not verified live
@@ -60,7 +55,7 @@
 
 ---
 
-## Simulated 5G Lab Mode Verification (2026-12-16)
+## Earlier Simulated-Mode Verification (2026-12-16, before the live deployment)
 
 - **Backend Startup & Health:** Express server listening on `http://localhost:5000` (`dataSource: "backend-simulated-lab"`, `isSimulated: true`, `clusterConnected: false`, `prometheusConnected: false`).
 - **SQLite Persistence Across Restart:** Verified directly in `backend/data/platform.db` (`database.engine: "sqlite"`, `isolatedFromOpen5gsMongo: true`) and re-verified over HTTP after stopping and restarting the Express process (`9` alerts, `9` recovery events).
@@ -75,6 +70,3 @@
   - `npm --prefix backend test`: `6` passed, `0` failed.
   - `npm --prefix frontend test`: `5` passed, `0` failed.
   - `npm --prefix frontend run build`: passed (`15.18s`).
-- **Remaining Limitations (Not Deployed / Not Verified Live):**
-  - No live Minikube/Kubernetes cluster (`VirtualizationFirmwareEnabled = False`, WSL2, Docker, `kubectl`, and Minikube not installed on host).
-  - No live Open5GS pods, no real `nr-gnb`/`nr-ue` registration or `uesimtun0` PDU session, no live Prometheus/Grafana scraping, and no real Kubernetes rollout recovery has occurred.

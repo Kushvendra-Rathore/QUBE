@@ -241,6 +241,46 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
     }
   });
 
+  it('warns about restart counts only while the latest restart is recent', async () => {
+    const nf = {
+      id: 'amf',
+      name: 'AMF',
+      deployment: 'open5gs-amf',
+      podName: 'open5gs-amf-1',
+      status: 'Running',
+      readyReplicas: 1,
+      desiredReplicas: 1,
+      restarts: 3,
+      lastRestartAt: new Date().toISOString(),
+    };
+    const { app, db, runBackgroundReconcile } = createApp({
+      config: { sqliteDbPath: ':memory:', nodeEnv: 'test' },
+      k8sService: {
+        async checkClusterHealth() {
+          return { connected: true, reason: null };
+        },
+        async getClusterWorkloadSnapshot() {
+          return { connected: true, reason: null, networkFunctions: [nf], supportingWorkloads: [] };
+        },
+      },
+      prometheusService: createOfflineStubs().prometheusService,
+    });
+    const statuses = async () => {
+      await runBackgroundReconcile();
+      return db.prepare('SELECT status FROM alerts').all().map((row) => row.status);
+    };
+
+    try {
+      assert.deepEqual(await statuses(), ['active']);
+
+      nf.lastRestartAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+      assert.deepEqual(await statuses(), ['resolved']);
+      assert.deepEqual(await statuses(), ['resolved']);
+    } finally {
+      db.close();
+    }
+  });
+
   it('detects live K8s pod failures, triggers live restart, and logs deployments', async () => {
     let restartCalled = false;
     const mockK8s = {
@@ -462,6 +502,7 @@ describe('QUBE Phase 3 Express + SQLite Backend', () => {
             ...nf,
             status: 'Running',
             restarts: nf.id === 'upf' ? 2 : 0,
+            lastRestartAt: new Date().toISOString(),
           })),
         };
       },
