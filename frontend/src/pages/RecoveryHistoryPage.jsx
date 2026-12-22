@@ -42,7 +42,7 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
             <span>Mean Time to Recovery (MTTR)</span>
           </div>
           <div className="kpi-value">{overview.mttrSeconds}s</div>
-          <div className="kpi-meta">Average recovery completion time</div>
+          <div className="kpi-meta">Average time from restart request to pod ready</div>
         </div>
 
         <div className="card kpi-card">
@@ -190,7 +190,9 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
                     </td>
                     <td>{item.trigger}</td>
                     <td className="mono">{item.action}</td>
-                    <td className="mono">{item.durationSeconds}s</td>
+                    <td className="mono">
+                      {item.outcome === 'InProgress' ? '—' : `${item.durationSeconds}s`}
+                    </td>
                     <td>
                       <StatusBadge status={item.outcome} />
                     </td>

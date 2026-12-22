@@ -12,6 +12,7 @@ const TONE_BY_STATUS = {
   warning: 'warning',
   acknowledged: 'info',
   info: 'info',
+  InProgress: 'info',
   CrashLoopBackOff: 'danger',
   OOMKilled: 'danger',
   Critical: 'danger',

@@ -38,6 +38,32 @@ function sumRestarts(pod) {
   return containerStatuses.reduce((sum, cs) => sum + Number(cs.restartCount || 0), 0);
 }
 
+/**
+ * Reports whether a rollout has finished, using the same rules as
+ * `kubectl rollout status`: the controller has seen the new generation, no old
+ * pods remain, and every updated pod is available.
+ */
+export function getRolloutState(deployment, generation = 0) {
+  const status = deployment?.status || {};
+  const desired = deployment?.spec?.replicas ?? 1;
+  const updated = status.updatedReplicas ?? 0;
+
+  if (Number(status.observedGeneration ?? 0) < Number(generation ?? 0)) return 'pending';
+  if (desired === 0) return 'failed';
+  const progressing = (status.conditions || []).find((c) => c.type === 'Progressing');
+  if (progressing?.reason === 'ProgressDeadlineExceeded') return 'failed';
+
+  const complete =
+    updated >= desired &&
+    (status.replicas ?? 0) <= updated &&
+    (status.availableReplicas ?? 0) >= updated;
+  return complete ? 'complete' : 'pending';
+}
+
+const ROLLOUT_POLL_MS = 1000;
+const ROLLOUT_READ_TIMEOUT_MS = 5000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export function createK8sService(config) {
   let coreApi = null;
   let appsApi = null;
@@ -217,7 +243,7 @@ export function createK8sService(config) {
       },
     };
 
-    await appsApi.patchNamespacedDeployment(
+    const patchRes = await appsApi.patchNamespacedDeployment(
       nf.deployment,
       config.k8sNamespace5g,
       patchBody,
@@ -233,8 +259,45 @@ export function createK8sService(config) {
       deployment: nf.deployment,
       namespace: config.k8sNamespace5g,
       restartedAt,
+      generation: patchRes.body?.metadata?.generation,
       commandEquivalent: `kubectl rollout restart deployment/${nf.deployment} -n ${config.k8sNamespace5g}`,
     };
+  }
+
+  /** Resolves once the restarted pods are ready; rejects on failure or timeout. */
+  async function waitForDeploymentRollout(nfId, generation) {
+    const nf = NF_BY_ID[nfId];
+    if (!nf) {
+      throw new Error(`Unsupported network function: ${nfId}`);
+    }
+
+    const deadline = Date.now() + config.recoveryRolloutTimeoutSeconds * 1000;
+    let lastError = null;
+    while (Date.now() < deadline) {
+      let state = 'pending';
+      try {
+        // The client has no request timeout, so a paused VM would otherwise hang this loop.
+        const res = await Promise.race([
+          appsApi.readNamespacedDeployment(nf.deployment, config.k8sNamespace5g),
+          sleep(ROLLOUT_READ_TIMEOUT_MS).then(() => {
+            throw new Error('Kubernetes API read timed out');
+          }),
+        ]);
+        state = getRolloutState(res.body, generation);
+        lastError = null;
+      } catch (error) {
+        lastError = error;
+      }
+      if (state === 'complete') return;
+      if (state === 'failed') {
+        throw new Error(`Rollout of ${nf.deployment} failed`);
+      }
+      await sleep(ROLLOUT_POLL_MS);
+    }
+    throw new Error(
+      `${nf.deployment} was not ready within ${config.recoveryRolloutTimeoutSeconds}s` +
+        (lastError ? ` (last error: ${lastError.message})` : ''),
+    );
   }
 
   async function getNetworkFunctionLogs(nfId, tailLines = 100) {
@@ -290,6 +353,7 @@ export function createK8sService(config) {
     checkClusterHealth,
     getClusterWorkloadSnapshot,
     restartNetworkFunctionDeployment,
+    waitForDeploymentRollout,
     getNetworkFunctionLogs,
     getKubeConfig,
   };

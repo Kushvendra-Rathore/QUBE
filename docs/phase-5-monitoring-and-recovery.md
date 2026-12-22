@@ -18,7 +18,7 @@
 - **Prometheus Alert Sync (`backend/src/monitoring/prometheusService.js`):** Queries `/api/v1/alerts` and maps firing alerts into SQLite `alerts` with fingerprint deduplication.
 - **Pod Failure Watcher (`backend/src/recovery/recoveryService.js`):** Flags any core NF pod in `CrashLoopBackOff`, `OOMKilled`, `Failed`, `NotReady`, or `Pending` state into SQLite `alerts`.
 - **Background Reconciler (`backend/src/server.js`):** Polls cluster & Prometheus state at `HEALTH_POLL_INTERVAL_MS` when Kubernetes is reachable; supports optional policy-gated `AUTO_RECOVERY_ENABLED=true` with per-NF cooldowns.
-- **Controlled Restart & Evaluation:** Enforces NF whitelist (`amf`, `smf`, `upf`, `nrf`, `ausf`, `udm`), enforces `RECOVERY_COOLDOWN_SECONDS` (`429` if repeated too quickly), records `recovery_events` in SQLite, and computes MTTR + availability percentages.
+- **Controlled Restart & Evaluation:** Enforces NF whitelist (`amf`, `smf`, `upf`, `nrf`, `ausf`, `udm`), enforces `RECOVERY_COOLDOWN_SECONDS` (`429` if repeated too quickly), records `recovery_events` in SQLite, and computes MTTR + availability percentages. Live recovery time runs from the restart request until the new pod is ready; the event stays `InProgress` until then and becomes `Failed` after `RECOVERY_ROLLOUT_TIMEOUT_SECONDS`.
 
 ## 3. Deploying & Testing (Once Minikube Is Running)
 

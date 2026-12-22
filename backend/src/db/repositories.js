@@ -80,6 +80,12 @@ export function createRepositories(db) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
+  const stmtCompleteRecovery = db.prepare(`
+    UPDATE recovery_events
+    SET completed_at = ?, duration_seconds = ?, outcome = ?
+    WHERE id = ?
+  `);
+
   const stmtListDeployments = db.prepare(`
     SELECT id, component, namespace, action, status, details, mode, created_at AS createdAt
     FROM deployment_history
@@ -206,6 +212,10 @@ export function createRepositories(db) {
       };
     },
 
+    completeRecovery(id, { completedAt, durationSeconds, outcome }) {
+      stmtCompleteRecovery.run(completedAt, durationSeconds, outcome, id);
+    },
+
     listDeployments(limit = 50) {
       return stmtListDeployments.all(limit);
     },
@@ -239,8 +249,10 @@ export function createRepositories(db) {
           )
         : 0;
 
-      const recoverySuccessRate = totalRecoveries
-        ? Math.round((succeeded.length / totalRecoveries) * 100)
+      // A rollout still in progress has no outcome yet, so it must not lower the rate.
+      const finishedCount = recoveries.filter((r) => r.outcome !== 'InProgress').length;
+      const recoverySuccessRate = finishedCount
+        ? Math.round((succeeded.length / finishedCount) * 100)
         : 100;
 
       const snapshotStats = stmtCountSnapshots.get();
