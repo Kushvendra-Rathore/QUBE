@@ -1,8 +1,8 @@
 # Project Status
 
 **Project:** Cloud-Native 5G Core Deployment, Monitoring and Fault Recovery Platform  
-**Last Updated:** 2026-12-16  
-**Current Phase:** Simulated 5G Lab Mode Verified (Live Minikube/5G Core Execution Pending Host WSL2/Virtualization)
+**Last Updated:** 2026-12-22  
+**Current Phase:** Live 5G lab verified on an Ubuntu VM
 
 ---
 
@@ -13,9 +13,9 @@
 | **Phase 1** | Initialize project structure and Git | Completed | Modular folder structure created (`frontend/`, `backend/`, `infrastructure/`, `monitoring/`, `scripts/`, `docs/`), Git connected to `origin/main`. |
 | **Phase 2** | React + Vite dashboard | Completed | Built 5 pages (Overview, Network Functions, Monitoring, Alerts, Recovery History), explicit simulated-mode banner, REST client (`/api/*`), Vitest (`4/4` passing), and `vite build` verified. |
 | **Phase 3** | Node.js + Express backend & SQLite | Completed | Built monolithic Express REST API (`backend/`), SQLite schema (`deployment_history`, `alerts`, `recovery_events`, `evaluation_snapshots`), K8s/Prometheus/RAN adapters, cooldown-protected recovery, and `node --test` suite (`4/4` passing). |
-| **Phase 4** | Docker, Minikube, Open5GS & UERANSIM | Manifests Ready (Live Run Pending) | Dockerfiles, Open5GS configs (`nrf`, `udr`, `udm`, `ausf`, `pcf`, `amf`, `smf`, `upf` + `init-subscriber.js`), UERANSIM configs, K8s manifests (`5g-core` namespace, RBAC, UPF/UE `/dev/net/tun` + `NET_ADMIN`), and deployment/verification scripts statically validated (`16` YAML files, `27` K8s objects). Live cluster deployment & UE registration await BIOS `VT-x`/`AMD-V`, WSL2, Docker, and Minikube setup. |
-| **Phase 5** | Prometheus, Grafana, failure detection & recovery | Configs & Backend Ready (Live Run Pending) | Created Prometheus scrape configs (`open5gs-metrics` on `:9091`, `kube-state-metrics`, `cAdvisor`), alert rules, Grafana datasource/dashboard JSON (`qube-5g-core-overview.json`), K8s `05-monitoring.yaml`, deploy/fault-test scripts, and backend Prometheus alert sync + background reconciler (`node --test` `5/5` passing). Live cluster execution awaits Phase 4 Minikube setup. |
-| **Phase 6** | Final integration, evaluation & docs | Completed (Dry-Run Verified; Live K8s Run Pending) | Wired Pod Logs (`/api/network-functions/:nfId/logs`), Test Fault Alert, and Per-NF Evaluation Breakdown into React UI (`5/5` Vitest, `vite build` passing); added `scripts/run-evaluation.mjs` (`docs/evaluation-report.md` generated in `backend-sqlite-cluster-offline` dry-run mode); completed `README.md` and `docs/phase-6-integration-and-evaluation.md`. |
+| **Phase 4** | Docker, Kubernetes, Open5GS & UERANSIM | Verified Live | Deployed on a single-node kubeadm cluster (Ubuntu 22.04 VM): UE registration, PDU session `uesimtun0` and traffic through the UPF confirmed. |
+| **Phase 5** | Prometheus, Grafana, failure detection & recovery | Verified Live | Scrape targets up, alert rules healthy, Grafana panel queries return data, live restarts measured. |
+| **Phase 6** | Final integration, evaluation & docs | Completed | `docs/evaluation-report.md` generated against the live cluster. |
 
 ---
 
@@ -29,6 +29,21 @@
   - No WSL2 Linux distribution is installed yet (`wsl -l -v` reports none).
   - `docker`, `minikube`, and `kubectl` are not yet installed.
   - Setup guide documented in `docs/phase-0-environment-setup.md`.
+
+---
+
+## Live Verification on Ubuntu VM (2026-12-22)
+
+- **Recovery time (restart request to pod ready):** AUSF 6s; UPF 17s before the startup fixes, 6s in the final evaluation.
+- **Phone reconnect after a UPF restart or pod deletion:** traffic back in 37s, with no manual action.
+- **SMF restart:** user traffic continued, with a single missed ping.
+- **Full VM reboot:** phone online 154s after boot with no manual action; subscriber record kept.
+- **Automated tests:** backend 13/13, frontend 5/5.
+
+### Not verified live
+
+- The dashboard pages have not been checked in a browser.
+- Automatic resolving of cleared Prometheus alerts and the auto-recovery retry limit are covered by unit tests only. Auto-recovery is off by default.
 
 ---
 

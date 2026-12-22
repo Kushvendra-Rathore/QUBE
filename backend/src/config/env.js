@@ -120,6 +120,12 @@ export function loadConfig(overrides = {}) {
         process.env.RECOVERY_ROLLOUT_TIMEOUT_SECONDS ??
         120,
     ),
+    recoveryMaxRetriesWindow: Number(
+      overrides.recoveryMaxRetriesWindow ?? process.env.RECOVERY_MAX_RETRIES_WINDOW ?? 2,
+    ),
+    recoveryRetryWindowSeconds: Number(
+      overrides.recoveryRetryWindowSeconds ?? process.env.RECOVERY_RETRY_WINDOW_SECONDS ?? 600,
+    ),
     allowSimulatedRecovery:
       overrides.allowSimulatedRecovery ??
       String(process.env.ALLOW_SIMULATED_RECOVERY || 'true').toLowerCase() === 'true',

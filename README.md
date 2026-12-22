@@ -70,6 +70,47 @@ node scripts/run-evaluation.mjs
 
 ---
 
+## Running on an Existing Kubernetes Cluster (Ubuntu VM)
+
+Use this instead of Minikube when the VM already runs a cluster (tested with a single-node kubeadm cluster, containerd and Docker). On the VM:
+
+```bash
+docker build -t qube-open5gs:latest -f infrastructure/docker/open5gs.Dockerfile infrastructure
+docker build -t qube-ueransim:latest -f infrastructure/docker/ueransim.Dockerfile infrastructure
+for img in qube-open5gs qube-ueransim; do sudo docker save $img:latest | sudo ctr -n k8s.io images import -; done
+./scripts/deploy-monitoring.sh   # Prometheus on NodePort 30090, Grafana on 30301
+./scripts/deploy-5g-core.sh
+./scripts/verify-ue-pdu.sh
+```
+
+Create a limited login for a backend that runs on another machine. The file contains a token, so keep it out of Git:
+
+```bash
+CA=$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')
+SERVER=$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')
+TOKEN=$(kubectl create token qube-backend-sa -n 5g-core --duration=168h)
+cat > qube-backend.yaml <<EOF
+apiVersion: v1
+kind: Config
+clusters: [{name: qube, cluster: {server: $SERVER, certificate-authority-data: $CA}}]
+users: [{name: qube-backend, user: {token: $TOKEN}}]
+contexts: [{name: qube, context: {cluster: qube, user: qube-backend, namespace: 5g-core}}]
+current-context: qube
+EOF
+```
+
+Copy it to the machine running the backend, then start the backend with these variables (PowerShell):
+
+```powershell
+$env:KUBECONFIG="$HOME\.kube\qube-backend.yaml"
+$env:SIMULATION_MODE="false"
+$env:PROMETHEUS_URL="http://<vm-ip>:30090"
+$env:GRAFANA_URL="http://<vm-ip>:30301"
+npm --prefix backend start
+```
+
+---
+
 ## Backend REST API Endpoints
 
 | Method | Endpoint | Purpose |

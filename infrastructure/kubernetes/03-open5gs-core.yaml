@@ -476,11 +476,37 @@ spec:
             - bash
             - -c
             - |
-              until getent hosts open5gs-smf >/dev/null 2>&1; do
-                echo "Waiting for open5gs-smf DNS..."
+              # Only accept a UPF address that answers: DNS can return a removed pod for ~30s.
+              until UPF_IP=$(timeout 2 getent ahostsv4 open5gs-upf | awk 'NR==1 {print $1}') &&
+                [ -n "${UPF_IP}" ] &&
+                timeout 2 bash -c "echo > /dev/tcp/${UPF_IP}/9091" 2>/dev/null; do
+                echo "Waiting for a reachable open5gs-upf..."
                 sleep 1
               done
-              exec open5gs-smfd -c /etc/open5gs/smf.yaml
+              # smfd aborts if its own headless-service name is not in DNS yet, so map it locally.
+              echo "${POD_IP} open5gs-smf" >> /etc/hosts
+              echo "${UPF_IP}" > /tmp/upf-ip
+              sed -e "s/__POD_IP__/${POD_IP}/" -e "s/__UPF_IP__/${UPF_IP}/" /etc/open5gs/smf.yaml > /tmp/smf.yaml
+              exec open5gs-smfd -c /tmp/smf.yaml
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          # open5gs-smfd never looks the UPF up again, so restart it when a live UPF
+          # appears at a new address. A UPF that is merely down does not trigger this.
+          livenessProbe:
+            exec:
+              command:
+                - bash
+                - -c
+                - |
+                  OLD=$(cat /tmp/upf-ip 2>/dev/null) || exit 0
+                  NEW=$(timeout 2 getent ahostsv4 open5gs-upf | awk 'NR==1 {print $1}')
+                  [ -z "$NEW" ] || [ "$NEW" = "$OLD" ] || ! timeout 1 bash -c "echo > /dev/tcp/$NEW/9091" 2>/dev/null
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 2
           ports:
             - containerPort: 7777
               name: sbi
@@ -574,11 +600,13 @@ spec:
               sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
               iptables -t nat -C POSTROUTING -s 10.45.0.0/16 ! -o ogstun -j MASQUERADE 2>/dev/null || \
                 iptables -t nat -A POSTROUTING -s 10.45.0.0/16 ! -o ogstun -j MASQUERADE
-              until getent hosts open5gs-upf >/dev/null 2>&1; do
-                echo "Waiting for open5gs-upf DNS..."
-                sleep 1
-              done
-              exec open5gs-upfd -c /etc/open5gs/upf.yaml
+              sed "s/__POD_IP__/${POD_IP}/" /etc/open5gs/upf.yaml > /tmp/upf.yaml
+              exec open5gs-upfd -c /tmp/upf.yaml
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
           ports:
             - containerPort: 8805
               protocol: UDP

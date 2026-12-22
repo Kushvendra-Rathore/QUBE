@@ -43,7 +43,7 @@ export function createApp(overrides = {}) {
       k8sService.getClusterWorkloadSnapshot(),
       typeof prometheusService.getActivePrometheusAlerts === 'function'
         ? prometheusService.getActivePrometheusAlerts()
-        : Promise.resolve([]),
+        : Promise.resolve(null),
     ]);
     recoveryService.reconcileClusterFailures(snapshot, promAlerts);
   }

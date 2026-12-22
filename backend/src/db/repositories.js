@@ -4,6 +4,16 @@ function shortId(prefix) {
   return `${prefix}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
+// An InProgress event this old lost its watcher (the backend stopped mid-rollout).
+const ABANDONED_AFTER_MS = 10 * 60_000;
+
+function withKnownOutcome(event) {
+  const abandoned =
+    event.outcome === 'InProgress' &&
+    Date.now() - new Date(event.startedAt).getTime() > ABANDONED_AFTER_MS;
+  return abandoned ? { ...event, outcome: 'Unknown' } : event;
+}
+
 export function createRepositories(db) {
   const stmtListAlerts = db.prepare(`
     SELECT id, severity, status, source, target, rule, message, fingerprint, created_at AS createdAt, updated_at AS updatedAt
@@ -42,6 +52,11 @@ export function createRepositories(db) {
       AND LOWER(target) LIKE ?
   `);
 
+  const stmtOpenPrometheusAlerts = db.prepare(`
+    SELECT id, fingerprint FROM alerts
+    WHERE source = 'prometheus-alertmanager' AND status IN ('active', 'acknowledged')
+  `);
+
   const stmtListRecoveries = db.prepare(`
     SELECT
       id,
@@ -70,6 +85,11 @@ export function createRepositories(db) {
     WHERE LOWER(target_nf) = LOWER(?)
     ORDER BY started_at DESC
     LIMIT 1
+  `);
+
+  const stmtCountAutoRecoveries = db.prepare(`
+    SELECT COUNT(*) AS total FROM recovery_events
+    WHERE LOWER(target_nf) = LOWER(?) AND trigger_reason LIKE 'Auto-recovery%' AND started_at >= ?
   `);
 
   const stmtInsertRecovery = db.prepare(`
@@ -163,8 +183,22 @@ export function createRepositories(db) {
       return result.changes;
     },
 
+    resolveClearedPrometheusAlerts(firingFingerprints) {
+      const firing = new Set(firingFingerprints);
+      const now = new Date().toISOString();
+      for (const alert of stmtOpenPrometheusAlerts.all()) {
+        if (!firing.has(alert.fingerprint)) {
+          stmtUpdateAlertStatus.run('resolved', now, alert.id);
+        }
+      }
+    },
+
     listRecoveries(limit = 100) {
-      return stmtListRecoveries.all(limit);
+      return stmtListRecoveries.all(limit).map(withKnownOutcome);
+    },
+
+    countAutoRecoveriesSince(nfName, sinceIso) {
+      return stmtCountAutoRecoveries.get(nfName, sinceIso).total;
     },
 
     getLatestRecoveryForNf(nfName) {
@@ -240,7 +274,10 @@ export function createRepositories(db) {
     },
 
     getEvaluationMetrics({ activeNfs = 0, totalNfs = 6, clusterConnected = false } = {}) {
-      const recoveries = stmtListRecoveries.all(500);
+      const all = stmtListRecoveries.all(500).map(withKnownOutcome);
+      // Once live restarts exist, dry-run and simulated entries must not dilute the figures.
+      const live = all.filter((r) => r.mode === 'kubernetes-live');
+      const recoveries = live.length ? live : all;
       const totalRecoveries = recoveries.length;
       const succeeded = recoveries.filter((r) => r.outcome === 'Succeeded');
       const mttrSeconds = succeeded.length
@@ -249,8 +286,10 @@ export function createRepositories(db) {
           )
         : 0;
 
-      // A rollout still in progress has no outcome yet, so it must not lower the rate.
-      const finishedCount = recoveries.filter((r) => r.outcome !== 'InProgress').length;
+      // Unfinished or unobserved rollouts have no outcome, so they must not lower the rate.
+      const finishedCount = recoveries.filter(
+        (r) => r.outcome === 'Succeeded' || r.outcome === 'Failed',
+      ).length;
       const recoverySuccessRate = finishedCount
         ? Math.round((succeeded.length / finishedCount) * 100)
         : 100;

@@ -191,7 +191,7 @@ export function RecoveryHistoryPage({ data, onRestartNf }) {
                     <td>{item.trigger}</td>
                     <td className="mono">{item.action}</td>
                     <td className="mono">
-                      {item.outcome === 'InProgress' ? '—' : `${item.durationSeconds}s`}
+                      {['InProgress', 'Unknown'].includes(item.outcome) ? '—' : `${item.durationSeconds}s`}
                     </td>
                     <td>
                       <StatusBadge status={item.outcome} />

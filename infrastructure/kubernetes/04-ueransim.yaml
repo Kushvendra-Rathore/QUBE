@@ -118,6 +118,26 @@ spec:
             - |
               sleep 6
               exec nr-ue -c /etc/ueransim/ue.yaml
+          # nr-ue keeps reporting PS-ACTIVE after the UPF or SMF loses its session, so
+          # check real traffic through the tunnel and re-register when it stays down.
+          startupProbe:
+            exec:
+              command: ["ping", "-I", "uesimtun0", "-c", "1", "-W", "2", "10.45.0.1"]
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            exec:
+              command: ["ping", "-I", "uesimtun0", "-c", "1", "-W", "2", "10.45.0.1"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            exec:
+              command: ["ping", "-I", "uesimtun0", "-c", "1", "-W", "2", "10.45.0.1"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
           resources:
             requests:
               cpu: 100m
